@@ -71,13 +71,16 @@ label{display:block}
 hr{border:0;border-top:1px solid var(--line);margin:4px 0}
 
 /* 群組頁：左邊成員、右邊訂閱動態與教學活動（窄螢幕時右欄掉到下面） */
-.gcols{display:grid;grid-template-columns:minmax(0,1fr) minmax(340px,32%);gap:22px;align-items:start;margin-top:14px}
+.gcols{display:grid;grid-template-columns:minmax(0,1fr) minmax(420px,41%);gap:22px;align-items:start;margin-top:14px}
 .gside{display:grid;gap:18px;position:sticky;top:64px}
 .gblock{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
 .ghead{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}
 .ghead h3{margin:0;font-size:16px}
 .gscroll{max-height:calc(50vh - 110px);min-height:120px;overflow:auto;display:grid;gap:10px;align-content:start}
 .gscroll .req{margin:0}
+.evhead{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;cursor:pointer}
+.evq{flex:1;min-width:0;max-width:240px;height:36px;padding:0 10px;font-size:14px}
+.ghead .hr{display:flex;align-items:center;gap:8px;flex:1;justify-content:flex-end;min-width:0}
 .gscroll .row{grid-template-columns:minmax(0,1fr) auto;padding:10px 10px 10px 12px}
 .gscroll .row > div:first-child{grid-column:1/-1}
 @media(max-width:1000px){.gcols{grid-template-columns:1fr}.gside{position:static}.gscroll{max-height:60vh}}
@@ -412,7 +415,7 @@ async function makeFirestore() {
 /* =====================================================================
    4. 狀態與計算
    ===================================================================== */
-const state = { groups: [], members: [], requests: [], activities: [], events: [], reqFilter: "pending", settings: { rates: { ...DEFAULT_RATES } }, view: "overview", groupId: null, q: "", filter: "all", mode: "local", user: null, loginMsg: "", open: new Set() };
+const state = { groups: [], members: [], requests: [], activities: [], events: [], reqFilter: "pending", settings: { rates: { ...DEFAULT_RATES } }, view: "overview", groupId: null, q: "", filter: "all", mode: "local", user: null, loginMsg: "", open: new Set(), evq: "", evOpened: new Set(), evClosed: new Set() };
 let store = local;
 
 const mergeSettings = s => ({ rates: { ...DEFAULT_RATES, ...((s && s.rates) || {}) } });
@@ -689,7 +692,7 @@ function viewGroup(g) {
       <div id="gbody"></div>
       <aside class="gside">
         <section class="gblock"><div class="ghead"><h3>訂閱動態</h3></div><div id="actbody" class="gscroll"></div></section>
-        <section class="gblock" id="evsec"><div class="ghead"><h3>教學活動</h3><button class="btn primary sm" data-act="new-event">新增活動</button></div><div id="evbody" class="gscroll"></div></section>
+        <section class="gblock" id="evsec"><div class="ghead"><h3>教學活動</h3><div class="hr"><input id="evq" class="evq" type="search" placeholder="搜尋活動關鍵字" value="${esc(state.evq)}" aria-label="搜尋教學活動"><button class="btn primary sm" data-act="new-event">新增活動</button></div></div><div id="evbody" class="gscroll"></div></section>
       </aside>
     </div>`;
   viewGroupMembers(g);
@@ -712,9 +715,17 @@ function renderSide(g) {
   const acts = activitiesOf(g.id);
   $("#actbody").innerHTML = acts.length ? `<div class="list">${acts.map(actRow).join("")}</div>`
     : `<div class="empty">還沒有訂閱動態。成員的加入、續訂、封存等操作會自動記錄在這裡。</div>`;
-  const evs = eventsOf(g.id);
-  $("#evbody").innerHTML = evs.length ? evs.map(eventCard).join("")
-    : `<div class="empty">這個群組還沒有教學活動記錄。<br><button class="btn primary" data-act="new-event">新增第一筆活動</button></div>`;
+  renderEvents(g.id);
+}
+/* 教學活動清單：最新一筆預設展開，其餘收合；有搜尋關鍵字時，符合的活動全部展開 */
+const evIsOpen = (e, latestId) => state.evq.trim() ? true : state.evOpened.has(e.id) || (e.id === latestId && !state.evClosed.has(e.id));
+function renderEvents(gid) {
+  const all = eventsOf(gid), kw = state.evq.trim().toLowerCase();
+  const evs = kw ? all.filter(e => [e.title, e.desc, e.date].join("\n").toLowerCase().includes(kw)) : all;
+  const latestId = all[0] && all[0].id;
+  $("#evbody").innerHTML = !all.length ? `<div class="empty">這個群組還沒有教學活動記錄。<br><button class="btn primary" data-act="new-event">新增第一筆活動</button></div>`
+    : evs.length ? evs.map(e => eventCard(e, evIsOpen(e, latestId))).join("")
+    : `<div class="empty">找不到包含「${esc(state.evq.trim())}」的教學活動。</div>`;
 }
 
 function actRow(a) {
@@ -725,14 +736,16 @@ function actRow(a) {
   </div>`;
 }
 
-function eventCard(e) {
-  return `<div class="req"><div class="req-top"><div><b>${esc(e.title)}</b><span class="sub">${esc(e.date)}　${esc(EVENT_TYPES[e.type] || e.type)}</span></div></div>
+function eventCard(e, open) {
+  return `<div class="req" data-ev="${e.id}"><div class="evhead" data-act="toggle-event" data-id="${e.id}"><div><b>${esc(e.title)}</b><span class="sub">${esc(e.date)}　${esc(EVENT_TYPES[e.type] || e.type)}</span></div>
+      <button class="btn sm" data-act="toggle-event" data-id="${e.id}" aria-expanded="${open}">${open ? "收合" : "展開"}</button></div>
+    <div class="evbody" ${open ? "" : "hidden"}>
     ${e.desc ? `<p style="margin:8px 0 0">${esc(e.desc).replace(/\n/g, "<br>")}</p>` : ""}
     <div class="acts" style="margin-top:10px">
       <button class="btn sm primary" data-act="copy-event" data-id="${e.id}">複製</button>
       <button class="btn sm" data-act="edit-event" data-id="${e.id}">編輯</button>
       <button class="btn sm danger" data-act="del-event" data-id="${e.id}">刪除</button>
-    </div></div>`;
+    </div></div></div>`;
 }
 
 function openEventForm(groupId, eventId) {
@@ -1405,8 +1418,8 @@ const actions = {
     if (!(await confirmBox("刪除這筆申請記錄？", "只會刪除申請本身，不影響已加入的成員。", "刪除"))) return;
     try { await store.remove("requests", id); toast("已刪除"); } catch (e) { console.error(e); toast("刪除失敗"); }
   },
-  "go-group": id => { state.view = "group"; state.groupId = id; state.q = ""; state.filter = "all"; render(); window.scrollTo(0, 0); },
-  "go-events": id => { state.view = "group"; state.groupId = id; state.q = ""; state.filter = "all"; render(); const s = document.getElementById("evsec"); if (s) s.scrollIntoView({ block: "start" }); },
+  "go-group": id => { state.view = "group"; state.groupId = id; state.q = ""; state.evq = ""; state.evOpened.clear(); state.evClosed.clear(); state.filter = "all"; render(); window.scrollTo(0, 0); },
+  "go-events": id => { state.view = "group"; state.groupId = id; state.q = ""; state.evq = ""; state.evOpened.clear(); state.evClosed.clear(); state.filter = "all"; render(); const s = document.getElementById("evsec"); if (s) s.scrollIntoView({ block: "start" }); },
   "copy-event": id => {
     const e = eventById(id); if (!e) return;
     copyText([e.title, e.desc].filter(Boolean).join("\n\n"));
@@ -1424,6 +1437,13 @@ const actions = {
   "del-group": delGroup,
   "set-status": (id, el) => setGroupStatus(state.groupId, el.dataset.s),
   "new-event": () => openEventForm(state.groupId),
+  "toggle-event": id => {
+    const card = document.querySelector(`[data-ev="${id}"]`); if (!card) return;
+    const body = card.querySelector(".evbody"), open = body.hidden;   // hidden 代表目前收合，這次要展開
+    body.hidden = !open;
+    const b = card.querySelector("button[data-act=toggle-event]"); b.textContent = open ? "收合" : "展開"; b.setAttribute("aria-expanded", open);
+    if (open) { state.evClosed.delete(id); state.evOpened.add(id); } else { state.evOpened.delete(id); state.evClosed.add(id); }
+  },
   "edit-event": id => openEventForm(eventById(id).groupId, id),
   "del-event": delEvent,
   "new-member": () => openMemberForm(state.groupId),
@@ -1447,7 +1467,7 @@ document.addEventListener("click", e => {
   if (el.dataset.act === "del-pay") return delPay(el.dataset.mid, el.dataset.pid);
   actions[el.dataset.act]?.(el.dataset.id, el);
 });
-document.addEventListener("input", e => { if (e.target.id === "q") { state.q = e.target.value; renderList(); } });
+document.addEventListener("input", e => { if (e.target.id === "q") { state.q = e.target.value; renderList(); } if (e.target.id === "evq") { state.evq = e.target.value; renderEvents(state.groupId); } });
 document.addEventListener("visibilitychange", () => { if (!document.hidden && !$("#app").hidden) render(); }); // 隔天回來時，狀態要重算
 
 /* =====================================================================
