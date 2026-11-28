@@ -679,6 +679,7 @@ function viewGroup(g) {
   $("#main").innerHTML = `<div class="head"><div><h1>${esc(g.name)}<span class="pubtag ${GSTAT[gs].cls}">${GSTAT[gs].tag}</span></h1>${g.note ? `<p class="note">${esc(g.note)}</p>` : ""}</div>
       <div class="btns"><button class="btn primary" data-act="new-member">新增成員</button>
       <button class="btn" data-act="edit-group">編輯群組</button>
+      ${isVipG(g) ? "" : `<button class="btn" data-act="weekly-prompt">每週練習提示詞</button>`}
       <button class="btn danger" data-act="del-group">刪除群組</button></div></div>
     <div class="fees">${fees || `<span class="hint">尚未設定費用</span>`}</div>
     <p class="summary">這個群組累計收款 ${money(groupTotal(g.id), "TWD")}（含已封存成員）。</p>
@@ -752,6 +753,80 @@ function openEventForm(groupId, eventId) {
     const obj = { ...(editing || { id: uid(), groupId, createdAt: Date.now() }), title: f.elements.title.value.trim(), date: f.elements.date.value, type: f.elements.type.value, desc: f.elements.desc.value.trim() };
     closeDlg();
     try { await store.put("events", obj); toast(editing ? "已儲存變更" : "已新增活動"); } catch (err) { console.error(err); toast("儲存失敗"); }
+  };
+}
+
+/* ---- 每週練習提示詞（零基礎群組）：填主題與文法，產生可貼給 AI 的提示詞 ---- */
+function buildWeeklyPrompt({ topic, grammar, prev }) {
+  const L = [];
+  L.push("你是一位教零基礎中文的老師助理，幫我規劃「下一週」的 WhatsApp 群組練習內容。");
+  L.push("");
+  L.push("【背景】");
+  L.push("- 這是一個零基礎中文的 WhatsApp 付費練習群組（Gimnasio de Chino Básico），學員都是說西班牙語的人。");
+  L.push("- 學員已經學過：自我介紹、點珍珠奶茶。");
+  L.push("- 我是台灣的中文老師，教學用字與用詞一律用台灣習慣。");
+  L.push("");
+  L.push("【本週設定】");
+  L.push("- 主題：" + (topic || "（請填主題）"));
+  L.push("- 主要文法：" + (grammar || "（我沒有指定。請你挑一個最適合零基礎、又能搭配這個主題的文法，並在最前面用一句話說明你選了什麼、為什麼）"));
+  if (prev) {
+    L.push("");
+    L.push("【上一週的內容（請參考，不要重複教一樣的單字與句型，並在週一或週五安排一點點複習）】");
+    L.push(prev);
+  }
+  L.push("");
+  L.push("【一週節奏】");
+  L.push("- 週一：學習跟理解（介紹本週單字與文法，用簡短的西班牙文解釋）");
+  L.push("- 週二：聽和跟讀（附上要錄音的句子，學員跟著唸）");
+  L.push("- 週三：替換練習（用同一個句型替換單字）");
+  L.push("- 週四：聽力練習（請老師錄音，學員聽完回答）");
+  L.push("- 週五：自己說（學員用本週學的內容自己造句、錄語音）");
+  L.push("- 週六（選擇性）：一個和生活有關的小任務，不想做也沒關係");
+  L.push("- 每天都要有一個 5 到 10 秒的語音小任務，一週共 5 個，讓學員很容易就完成。");
+  L.push("");
+  L.push("【格式規則】");
+  L.push("1. 每天一個獨立的區塊，開頭寫星期幾與當天的重點，內容可以直接整段貼進 WhatsApp。");
+  L.push("2. WhatsApp 的粗體用單個星號，例如 *重點*。不要用 Markdown 的標題、表格或雙星號。");
+  L.push("3. 說明、指示、問題都用西班牙文寫成文字（不要做成語音）。");
+  L.push("4. 中文一律用簡體字，後面接拼音。拼音每個音節分開寫，真正的輕聲不標聲調符號，例如：不好意思 bù hǎo yì sì、起来 qǐ lái、谢谢 xiè xie。");
+  L.push("5. 用字、用詞與讀音都按照台灣的習慣（只是用簡體字書寫），不要用中國大陸的說法，例如要寫「计程车」「萤幕」，不要寫「出租车」「屏幕」；讀音以台灣教育部標準為準。");
+  L.push("6. 語氣親切、簡短，像在 WhatsApp 傳訊息，不要寫成長篇教科書。");
+  L.push("");
+  L.push("【難度規則】");
+  L.push("- 一週只教一個主要文法。");
+  L.push("- 新單字最多 8 到 10 個，其中大部分要和主題直接相關，而且是生活中真的會用到的。");
+  L.push("- 句子要短，優先使用學員已經學過的字。");
+  L.push("");
+  L.push("【最後請另外附上「老師備忘」（不是給學員看的）】");
+  L.push("- 週二、週四需要我錄音的稿子（逐句列出，附拼音）。");
+  L.push("- 週四聽力題的答案。");
+  L.push("- 這週有哪些地方學員最容易出錯，我該提醒什麼。");
+  return L.join("\n");
+}
+
+function openWeeklyPrompt(groupId) {
+  const last = eventsOf(groupId)[0];
+  const prevText = last ? [last.title, last.desc].filter(Boolean).join("\n") : "";
+  openDlg("每週練習提示詞", `<form id="wform" class="form" autocomplete="off">
+    <label><span class="lbl">主題 <span class="opt">(必填)</span></span><input name="topic" maxlength="60" placeholder="例如：這杯茶喝起來很甜／色／香"></label>
+    <label><span class="lbl">主要文法 <span class="opt">(選填，不填就讓 AI 挑)</span></span><input name="grammar" maxlength="60" placeholder="例如：V起來"></label>
+    ${last ? `<label class="chk"><input type="checkbox" name="prev" checked> 帶入上一週的教學活動「${esc(last.title)}」（${esc(last.date)}）</label>` : ""}
+    <label><span class="lbl">提示詞（貼到 AI 使用）</span><textarea name="out" rows="14" readonly style="font-size:13px;line-height:1.5"></textarea></label>
+    <div class="foot"><button type="button" class="btn" data-act="close">關閉</button><button type="button" class="btn primary" id="wcopy">複製提示詞</button></div>
+  </form>`);
+  const f = $("#wform");
+  const upd = () => {
+    f.elements.out.value = buildWeeklyPrompt({
+      topic: f.elements.topic.value.trim(),
+      grammar: f.elements.grammar.value.trim(),
+      prev: last && f.elements.prev && f.elements.prev.checked ? prevText : ""
+    });
+  };
+  f.addEventListener("input", upd); f.addEventListener("change", upd); upd();
+  f.onsubmit = e => e.preventDefault();
+  $("#wcopy").onclick = () => {
+    if (!f.elements.topic.value.trim()) { toast("請先填主題"); f.elements.topic.focus(); return; }
+    copyText(f.elements.out.value);
   };
 }
 
@@ -1345,6 +1420,7 @@ const actions = {
   },
   "new-group": () => openGroupForm(),
   "edit-group": () => openGroupForm(state.groupId),
+  "weekly-prompt": () => openWeeklyPrompt(state.groupId),
   "del-group": delGroup,
   "set-status": (id, el) => setGroupStatus(state.groupId, el.dataset.s),
   "new-event": () => openEventForm(state.groupId),
