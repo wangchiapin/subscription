@@ -83,6 +83,15 @@ hr{border:0;border-top:1px solid var(--line);margin:4px 0}
 .ghead .hr{display:flex;align-items:center;gap:8px;flex:1;justify-content:flex-end;min-width:0}
 .gscroll .row{grid-template-columns:minmax(0,1fr) auto;padding:10px 10px 10px 12px}
 .gscroll .row > div:first-child{grid-column:1/-1}
+/* 寬螢幕（約 1760 以上）：成員 | 教學活動 | 訂閱動態 三欄，兩側欄各自用整個畫面高度 */
+@media(min-width:1760px){
+  .gcols{grid-template-columns:minmax(0,1fr) minmax(380px,24%) minmax(320px,19%)}
+  .gside{display:contents}
+  #evsec{grid-column:2;grid-row:1}
+  #actsec{grid-column:3;grid-row:1}
+  #evsec,#actsec{position:sticky;top:64px}
+  .gscroll{max-height:calc(100vh - 190px)}
+}
 @media(max-width:1000px){.gcols{grid-template-columns:1fr}.gside{position:static}.gscroll{max-height:60vh}}
 
 /* 標題 */
@@ -691,7 +700,7 @@ function viewGroup(g) {
     <div class="gcols">
       <div id="gbody"></div>
       <aside class="gside">
-        <section class="gblock"><div class="ghead"><h3>訂閱動態</h3></div><div id="actbody" class="gscroll"></div></section>
+        <section class="gblock" id="actsec"><div class="ghead"><h3>訂閱動態</h3></div><div id="actbody" class="gscroll"></div></section>
         <section class="gblock" id="evsec"><div class="ghead"><h3>教學活動</h3><div class="hr"><input id="evq" class="evq" type="search" placeholder="搜尋活動關鍵字" value="${esc(state.evq)}" aria-label="搜尋教學活動"><button class="btn primary sm" data-act="new-event">新增活動</button></div></div><div id="evbody" class="gscroll"></div></section>
       </aside>
     </div>`;
@@ -722,6 +731,7 @@ function renderSide(g) {
 function fitActBody() {
   const box = document.getElementById("actbody"); if (!box) return;
   box.style.maxHeight = "";
+  if (window.matchMedia("(min-width:1760px)").matches) return;   // 三欄時整欄用滿畫面高度，不限 3 筆
   const rows = box.querySelectorAll(".list > .row");
   if (rows.length <= 3) return;
   const b0 = box.getBoundingClientRect().top - box.scrollTop;
