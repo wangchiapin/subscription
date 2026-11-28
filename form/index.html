@@ -83,9 +83,17 @@ hr{border:0;border-top:1px solid var(--line);margin:4px 0}
 .ghead .hr{display:flex;align-items:center;gap:8px;flex:1;justify-content:flex-end;min-width:0}
 .gscroll .row{grid-template-columns:minmax(0,1fr) auto;padding:10px 10px 10px 12px}
 .gscroll .row > div:first-child{grid-column:1/-1}
-/* 寬螢幕（約 1760 以上）：成員 | 教學活動 | 訂閱動態 三欄，兩側欄各自用整個畫面高度 */
-@media(min-width:1760px){
-  .gcols{grid-template-columns:minmax(0,1fr) minmax(380px,24%) minmax(320px,19%)}
+/* 群組頁成員列：欄位收緊，空位少一點 */
+@media(min-width:1480px){
+  #gbody .row{grid-template-columns:84px minmax(0,1fr) 108px 108px 248px;gap:6px 8px;padding:12px 10px 12px 10px}
+  #gbody .c-ac{display:flex;gap:6px;align-items:center;justify-content:flex-end}
+  #gbody .c-ac .btn.sm{padding:0 9px}
+  #gbody .c-ex b,#gbody .c-pl{white-space:nowrap}
+  #gbody .badge{min-width:72px;padding:4px 8px}
+}
+/* 寬螢幕（約 1480 以上）：成員 | 教學活動 | 訂閱動態 三欄，兩側欄各自用整個畫面高度 */
+@media(min-width:1480px){
+  .gcols{grid-template-columns:minmax(0,1.9fr) minmax(340px,1fr) 290px}
   .gside{display:contents}
   #evsec{grid-column:2;grid-row:1}
   #actsec{grid-column:3;grid-row:1}
@@ -731,7 +739,7 @@ function renderSide(g) {
 function fitActBody() {
   const box = document.getElementById("actbody"); if (!box) return;
   box.style.maxHeight = "";
-  if (window.matchMedia("(min-width:1760px)").matches) return;   // 三欄時整欄用滿畫面高度，不限 3 筆
+  if (window.matchMedia("(min-width:1480px)").matches) return;   // 三欄時整欄用滿畫面高度，不限 3 筆
   const rows = box.querySelectorAll(".list > .row");
   if (rows.length <= 3) return;
   const b0 = box.getBoundingClientRect().top - box.scrollTop;
