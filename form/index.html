@@ -45,7 +45,7 @@ a{color:var(--jade)}
 .tab .cnt{font-size:13px;color:var(--soft);font-weight:400}
 .tab .flag{background:var(--red);color:#fff;font-size:12px;font-weight:700;min-width:20px;height:20px;border-radius:10px;display:grid;place-items:center;padding:0 6px}
 .tab.add{color:var(--jade)}
-.main{padding:22px clamp(14px,3vw,28px) 90px;max-width:1080px;margin:0 auto}
+.main{padding:22px clamp(14px,2vw,32px) 90px;width:100%}
 
 /* 按鈕與表單 */
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:42px;padding:0 16px;background:var(--surface);border:1px solid #C6CCC7;border-radius:8px;cursor:pointer;font-weight:500;white-space:nowrap}
@@ -70,10 +70,17 @@ label{display:block}
 .foot{display:flex;justify-content:flex-end;gap:10px;padding-top:6px}
 hr{border:0;border-top:1px solid var(--line);margin:4px 0}
 
-/* 群組內子分頁 */
-.subtabs{display:flex;gap:8px;margin:18px 0 6px;border-bottom:1px solid var(--line)}
-.schip{background:none;border:0;border-bottom:3px solid transparent;padding:8px 4px 10px;margin-right:14px;font-weight:500;color:var(--soft);cursor:pointer;min-height:40px}
-.schip.on{color:var(--ink);font-weight:700;border-bottom-color:var(--jade)}
+/* 群組頁：左邊成員、右邊訂閱動態與教學活動（窄螢幕時右欄掉到下面） */
+.gcols{display:grid;grid-template-columns:minmax(0,1fr) minmax(340px,32%);gap:22px;align-items:start;margin-top:14px}
+.gside{display:grid;gap:18px;position:sticky;top:64px}
+.gblock{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.ghead{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}
+.ghead h3{margin:0;font-size:16px}
+.gscroll{max-height:calc(50vh - 110px);min-height:120px;overflow:auto;display:grid;gap:10px;align-content:start}
+.gscroll .req{margin:0}
+.gscroll .row{grid-template-columns:minmax(0,1fr) auto;padding:10px 10px 10px 12px}
+.gscroll .row > div:first-child{grid-column:1/-1}
+@media(max-width:1000px){.gcols{grid-template-columns:1fr}.gside{position:static}.gscroll{max-height:60vh}}
 
 /* 標題 */
 .head{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:12px}
@@ -405,7 +412,7 @@ async function makeFirestore() {
 /* =====================================================================
    4. 狀態與計算
    ===================================================================== */
-const state = { groups: [], members: [], requests: [], activities: [], events: [], reqFilter: "pending", groupSection: "members", logTab: "activity", settings: { rates: { ...DEFAULT_RATES } }, view: "overview", groupId: null, q: "", filter: "all", mode: "local", user: null, loginMsg: "", open: new Set() };
+const state = { groups: [], members: [], requests: [], activities: [], events: [], reqFilter: "pending", settings: { rates: { ...DEFAULT_RATES } }, view: "overview", groupId: null, q: "", filter: "all", mode: "local", user: null, loginMsg: "", open: new Set() };
 let store = local;
 
 const mergeSettings = s => ({ rates: { ...DEFAULT_RATES, ...((s && s.rates) || {}) } });
@@ -651,7 +658,7 @@ function viewOverview() {
         const gc = countBy(membersOf(g.id));
         return `<div class="row ${gc.attn ? "today" : "ok"}" style="grid-template-columns:minmax(0,1fr) auto">
           <div><b>${esc(g.name)}</b><span class="sub">${gc.all} 位成員，${gc.attn} 位需處理，${gc.arch} 位封存，累計收款 ${money(groupTotal(g.id), "TWD")}</span></div>
-          <div class="c-ac"><button class="btn sm" data-act="go-group" data-id="${g.id}">開啟</button></div></div>`;
+          <div class="c-ac"><button class="btn sm" data-act="go-group" data-id="${g.id}">開啟</button><button class="btn sm" data-act="go-events" data-id="${g.id}">教學活動</button></div></div>`;
       }).join("") + `</div>`;
   }
   $("#main").innerHTML = html;
@@ -667,8 +674,6 @@ function viewGroup(g) {
     return `<span class="fee"><em>${p.label}</em>${parts}${approx}</span>`;
   }).join("") + (Object.keys(promoTableOf(g)).length && g.promoUntil
     ? `<span class="fee"><em>優惠價</em>${promoActive(g) ? `<b>至 ${esc(g.promoUntil)}（台灣時間當天 23:59）</b>` : `<span style="opacity:.6">已於 ${esc(g.promoUntil)} 結束，目前收原價</span>`}</span>` : "");
-  const sec = (s, label) => `<button class="schip ${state.groupSection === s ? "on" : ""}" data-act="gsec" data-s="${s}">${label}</button>`;
-
   const gs = groupStatus(g);
   const statChips = Object.entries(GSTAT).map(([k, v]) => `<button class="chip ${gs === k ? "on" : ""}" data-act="set-status" data-s="${k}" aria-pressed="${gs === k}">${v.label}</button>`).join("");
   $("#main").innerHTML = `<div class="head"><div><h1>${esc(g.name)}<span class="pubtag ${GSTAT[gs].cls}">${GSTAT[gs].tag}</span></h1>${g.note ? `<p class="note">${esc(g.note)}</p>` : ""}</div>
@@ -679,13 +684,15 @@ function viewGroup(g) {
     <p class="summary">這個群組累計收款 ${money(groupTotal(g.id), "TWD")}（含已封存成員）。</p>
     <div class="gstat"><span class="hint">報名狀態</span>${statChips}</div>
     <p class="hint" style="margin-top:4px">公開、即將額滿：報名頁看得到、可以報名。額滿、不公開：報名頁不會出現。介紹頁會同步顯示這個狀態。</p>
-    <div class="subtabs">${sec("members", "成員")}${sec("log", "活動紀錄")}</div>
-    <div id="gbody"></div>`;
-  renderGroupBody(g);
-}
-
-function renderGroupBody(g) {
-  if (state.groupSection === "log") viewGroupLog(g); else viewGroupMembers(g);
+    <div class="gcols">
+      <div id="gbody"></div>
+      <aside class="gside">
+        <section class="gblock"><div class="ghead"><h3>訂閱動態</h3></div><div id="actbody" class="gscroll"></div></section>
+        <section class="gblock" id="evsec"><div class="ghead"><h3>教學活動</h3><button class="btn primary sm" data-act="new-event">新增活動</button></div><div id="evbody" class="gscroll"></div></section>
+      </aside>
+    </div>`;
+  viewGroupMembers(g);
+  renderSide(g);
 }
 
 function viewGroupMembers(g) {
@@ -699,33 +706,21 @@ function viewGroupMembers(g) {
   renderList();
 }
 
-function viewGroupLog(g) {
-  const tab = (t, label) => `<button class="chip ${state.logTab === t ? "on" : ""}" data-act="logtab" data-t="${t}">${label}</button>`;
-  $("#gbody").innerHTML = `<div class="tools"><div class="chips">${tab("activity", "訂閱動態")}${tab("events", "教學活動")}</div>
-      ${state.logTab === "events" ? `<button class="btn primary sm" data-act="new-event">新增活動</button>` : ""}</div>
-    <div id="logbody"></div>`;
-  renderLogBody(g);
-}
-
-function renderLogBody(g) {
-  const box = $("#logbody");
-  if (state.logTab === "events") {
-    const evs = eventsOf(g.id);
-    box.innerHTML = evs.length ? evs.map(eventCard).join("")
-      : `<div class="empty">這個群組還沒有教學活動記錄。<br><button class="btn primary" data-act="new-event">新增第一筆活動</button></div>`;
-  } else {
-    const acts = activitiesOf(g.id);
-    box.innerHTML = acts.length ? `<div class="list">${acts.map(actRow).join("")}</div>`
-      : `<div class="empty">還沒有訂閱動態。成員的加入、續訂、封存等操作會自動記錄在這裡。</div>`;
-  }
+/* 右側欄：訂閱動態（上）與教學活動（下） */
+function renderSide(g) {
+  const acts = activitiesOf(g.id);
+  $("#actbody").innerHTML = acts.length ? `<div class="list">${acts.map(actRow).join("")}</div>`
+    : `<div class="empty">還沒有訂閱動態。成員的加入、續訂、封存等操作會自動記錄在這裡。</div>`;
+  const evs = eventsOf(g.id);
+  $("#evbody").innerHTML = evs.length ? evs.map(eventCard).join("")
+    : `<div class="empty">這個群組還沒有教學活動記錄。<br><button class="btn primary" data-act="new-event">新增第一筆活動</button></div>`;
 }
 
 function actRow(a) {
   const m = ACT_META[a.type] || { label: a.type, cls: "b-ok" };
-  return `<div class="row" style="grid-template-columns:100px minmax(0,1fr) auto">
-    <div><span class="badge ${m.cls}">${m.label}</span></div>
-    <div><b>${esc(a.memberName || "（已刪除的成員）")}</b>${a.detail ? `<span class="sub">${esc(a.detail)}</span>` : ""}</div>
-    <div class="sub" style="text-align:right;white-space:nowrap">${esc(fmtTs(a.at))}</div>
+  return `<div class="row">
+    <div><span class="badge ${m.cls}">${m.label}</span> <b>${esc(a.memberName || "（已刪除的成員）")}</b>${a.detail ? `<span class="sub">${esc(a.detail)}</span>` : ""}</div>
+    <div class="sub" style="white-space:nowrap">${esc(fmtTs(a.at))}</div>
   </div>`;
 }
 
@@ -733,6 +728,7 @@ function eventCard(e) {
   return `<div class="req"><div class="req-top"><div><b>${esc(e.title)}</b><span class="sub">${esc(e.date)}　${esc(EVENT_TYPES[e.type] || e.type)}</span></div></div>
     ${e.desc ? `<p style="margin:8px 0 0">${esc(e.desc).replace(/\n/g, "<br>")}</p>` : ""}
     <div class="acts" style="margin-top:10px">
+      <button class="btn sm primary" data-act="copy-event" data-id="${e.id}">複製</button>
       <button class="btn sm" data-act="edit-event" data-id="${e.id}">編輯</button>
       <button class="btn sm danger" data-act="del-event" data-id="${e.id}">刪除</button>
     </div></div>`;
@@ -1115,6 +1111,15 @@ async function copyMsg(el) {
   ta.focus(); ta.select();
   try { document.execCommand("copy") ? toast("已複製") : toast("請手動全選複製"); } catch (e) { toast("請手動全選複製"); }
 }
+/* 一鍵複製一段文字（教學活動用）：先用剪貼簿 API，不行就用暫時的文字框選取後複製 */
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); toast("已複製"); return; } catch (e) { /* 改用選取後複製 */ }
+  const ta = document.createElement("textarea");
+  ta.value = text; ta.style.cssText = "position:fixed;left:-9999px;top:0;width:1px;height:1px";
+  document.body.appendChild(ta); ta.focus(); ta.select();
+  try { document.execCommand("copy") ? toast("已複製") : toast("請手動全選複製"); } catch (e) { toast("請手動全選複製"); }
+  ta.remove();
+}
 
 /* ---- 續訂 ---- */
 function openRenew(id, opts = {}) {
@@ -1325,7 +1330,12 @@ const actions = {
     if (!(await confirmBox("刪除這筆申請記錄？", "只會刪除申請本身，不影響已加入的成員。", "刪除"))) return;
     try { await store.remove("requests", id); toast("已刪除"); } catch (e) { console.error(e); toast("刪除失敗"); }
   },
-  "go-group": id => { state.view = "group"; state.groupId = id; state.q = ""; state.filter = "all"; state.groupSection = "members"; state.logTab = "activity"; render(); window.scrollTo(0, 0); },
+  "go-group": id => { state.view = "group"; state.groupId = id; state.q = ""; state.filter = "all"; render(); window.scrollTo(0, 0); },
+  "go-events": id => { state.view = "group"; state.groupId = id; state.q = ""; state.filter = "all"; render(); const s = document.getElementById("evsec"); if (s) s.scrollIntoView({ block: "start" }); },
+  "copy-event": id => {
+    const e = eventById(id); if (!e) return;
+    copyText([e.title, e.desc].filter(Boolean).join("\n\n"));
+  },
   "filter": (id, el) => { state.filter = el.dataset.f; renderTabs(); viewGroup(groupById(state.groupId)); },
   "toggle": (id) => {
     const open = !state.open.has(id); open ? state.open.add(id) : state.open.delete(id);
@@ -1337,8 +1347,6 @@ const actions = {
   "edit-group": () => openGroupForm(state.groupId),
   "del-group": delGroup,
   "set-status": (id, el) => setGroupStatus(state.groupId, el.dataset.s),
-  "gsec": (id, el) => { state.groupSection = el.dataset.s; renderGroupBody(groupById(state.groupId)); },
-  "logtab": (id, el) => { state.logTab = el.dataset.t; renderLogBody(groupById(state.groupId)); },
   "new-event": () => openEventForm(state.groupId),
   "edit-event": id => openEventForm(eventById(id).groupId, id),
   "del-event": delEvent,
