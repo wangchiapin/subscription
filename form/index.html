@@ -716,7 +716,18 @@ function renderSide(g) {
   $("#actbody").innerHTML = acts.length ? `<div class="list">${acts.map(actRow).join("")}</div>`
     : `<div class="empty">還沒有訂閱動態。成員的加入、續訂、封存等操作會自動記錄在這裡。</div>`;
   renderEvents(g.id);
+  fitActBody();
 }
+/* 訂閱動態固定只顯示 3 筆的高度，超過就出現捲動軸（依實際列高計算，視窗大小改變時重算） */
+function fitActBody() {
+  const box = document.getElementById("actbody"); if (!box) return;
+  box.style.maxHeight = "";
+  const rows = box.querySelectorAll(".list > .row");
+  if (rows.length <= 3) return;
+  const b0 = box.getBoundingClientRect().top - box.scrollTop;
+  box.style.maxHeight = Math.ceil(rows[2].getBoundingClientRect().bottom - b0 + 2) + "px";
+}
+window.addEventListener("resize", () => fitActBody());
 /* 教學活動清單：最新一筆預設展開，其餘收合；有搜尋關鍵字時，符合的活動全部展開 */
 const evIsOpen = (e, latestId) => state.evq.trim() ? true : state.evOpened.has(e.id) || (e.id === latestId && !state.evClosed.has(e.id));
 function renderEvents(gid) {
