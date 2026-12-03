@@ -125,7 +125,7 @@ hr{border:0;border-top:1px solid var(--line);margin:4px 0}
 
 /* 篩選 */
 .chips{display:flex;gap:8px;overflow-x:auto;padding:4px 0}
-.chip{flex:none;display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 14px;background:var(--surface);border:1px solid var(--line);border-radius:999px;cursor:pointer;font-weight:500}
+.chip{flex:none;display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 14px;background:var(--surface);border:1px solid var(--line);border-radius:8px;cursor:pointer;font-weight:500}
 .chip b{font-weight:700;color:var(--soft)}
 .chip.on{background:var(--ink);border-color:var(--ink);color:#fff}
 .chip.on b{color:#fff}
@@ -189,12 +189,11 @@ hr{border:0;border-top:1px solid var(--line);margin:4px 0}
 .req-top b{font-size:17px}
 .req .kv{margin-bottom:10px}
 .warnTxt{color:var(--red);font-weight:700;margin-left:6px}
-.pubtag{display:inline-block;vertical-align:middle;margin-left:8px;padding:2px 10px;border-radius:6px;background:var(--jade-l);color:var(--jade-d);font-size:13px;font-weight:700}
-.pubtag.almost{background:var(--amber-l);color:#7A4E00}
-.pubtag.full{background:#FFE4D6;color:#8A3B12}
-.pubtag.closed{background:var(--gray-l);color:var(--soft)}
-.gstat{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:12px 0 0}
-.gstat .hint{margin-right:2px}
+.pubsel{display:inline-block;vertical-align:middle;margin-left:10px;width:auto;min-height:36px;padding:4px 8px 4px 10px;border:1px solid currentColor;border-radius:8px;background:var(--jade-l);color:var(--jade-d);font-size:14px;font-weight:700;cursor:pointer}
+.pubsel.almost{background:var(--amber-l);color:#7A4E00}
+.pubsel.full{background:#FFE4D6;color:#8A3B12}
+.pubsel.closed{background:var(--gray-l);color:var(--soft)}
+.pubsel option{background:#fff;color:var(--ink)}
 .chk{display:flex;align-items:center;gap:10px}
 .chk input{width:auto;min-width:20px;height:20px}
 /* 對話框 */
@@ -716,16 +715,14 @@ function viewGroup(g) {
   }).join("") + (Object.keys(promoTableOf(g)).length && g.promoUntil
     ? `<span class="fee"><em>優惠價</em>${promoActive(g) ? `<b>至 ${esc(g.promoUntil)}（台灣時間當天 23:59）</b>` : `<span style="opacity:.6">已於 ${esc(g.promoUntil)} 結束，目前收原價</span>`}</span>` : "");
   const gs = groupStatus(g);
-  const statChips = Object.entries(GSTAT).map(([k, v]) => `<button class="chip ${gs === k ? "on" : ""}" data-act="set-status" data-s="${k}" aria-pressed="${gs === k}">${v.label}</button>`).join("");
-  $("#main").innerHTML = `<div class="head"><div><h1>${esc(g.name)}<span class="pubtag ${GSTAT[gs].cls}">${GSTAT[gs].tag}</span></h1>${g.note ? `<p class="note">${esc(g.note)}</p>` : ""}</div>
+  const statSel = `<select id="gstatus" class="pubsel ${GSTAT[gs].cls}" aria-label="報名狀態">${Object.entries(GSTAT).map(([k, v]) => `<option value="${k}" ${gs === k ? "selected" : ""}>${v.tag}</option>`).join("")}</select>`;
+  $("#main").innerHTML = `<div class="head"><div><h1>${esc(g.name)}${statSel}</h1>${g.note ? `<p class="note">${esc(g.note)}</p>` : ""}</div>
       <div class="btns"><button class="btn primary" data-act="new-member">新增成員</button>
       <button class="btn" data-act="edit-group">編輯群組</button>
       ${isVipG(g) ? "" : `<button class="btn" data-act="weekly-prompt">每週練習提示詞</button>`}
       <button class="btn danger" data-act="del-group">刪除群組</button></div></div>
     <div class="fees">${fees || `<span class="hint">尚未設定費用</span>`}</div>
     <p class="summary">這個群組累計收款 ${money(groupTotal(g.id), "TWD")}（含已封存成員）。</p>
-    <div class="gstat"><span class="hint">報名狀態</span>${statChips}</div>
-    <p class="hint" style="margin-top:4px">公開、即將額滿：報名頁看得到、可以報名。額滿、不公開：報名頁不會出現。介紹頁會同步顯示這個狀態。</p>
     <div class="gcols">
       <div id="gbody"></div>
       <aside class="gside">
@@ -1579,7 +1576,6 @@ const actions = {
   "edit-group": () => openGroupForm(state.groupId),
   "weekly-prompt": () => openWeeklyPrompt(state.groupId),
   "del-group": delGroup,
-  "set-status": (id, el) => setGroupStatus(state.groupId, el.dataset.s),
   "new-event": () => openEventForm(state.groupId),
   "toggle-event": id => {
     const card = document.querySelector(`[data-ev="${id}"]`); if (!card) return;
@@ -1613,6 +1609,12 @@ document.addEventListener("click", e => {
   actions[el.dataset.act]?.(el.dataset.id, el);
 });
 document.addEventListener("input", e => { if (e.target.id === "q") { state.q = e.target.value; renderList(); } if (e.target.id === "evq") { state.evq = e.target.value; renderEvents(state.groupId); } });
+document.addEventListener("change", async e => {
+  if (e.target.id !== "gstatus") return;
+  await setGroupStatus(state.groupId, e.target.value);
+  const g = groupById(state.groupId), el = document.getElementById("gstatus");   // 儲存失敗時，選單改回實際狀態
+  if (g && el) { el.value = groupStatus(g); el.className = `pubsel ${GSTAT[groupStatus(g)].cls}`; }
+});
 document.addEventListener("visibilitychange", () => { if (!document.hidden && !$("#app").hidden) render(); }); // 隔天回來時，狀態要重算
 
 /* =====================================================================

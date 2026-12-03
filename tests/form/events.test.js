@@ -62,10 +62,20 @@ const AI = "星期一lunes\n學習\n\n---\n\n星期二martes\n跟讀\n\n---\n\n*
   ok(pr.includes("星期一lunes、星期二martes") && pr.includes("星期日domingo") && pr.includes("---") && pr.includes("週日：休息"), "提示詞已更新");
   ok(!(await pg.locator("#dlg").evaluate(d => d.classList.contains("big"))), "其他視窗大小不變");
   await pg.click('#dlg .foot [data-act="close"]');
+  ok(await pg.locator("h1 #gstatus").count() === 1 && await pg.locator('[data-act="set-status"], .gstat').count() === 0, "報名狀態改成名稱旁的下拉選單");
+  ok(!(await pg.locator("#main").innerText()).includes("報名頁看得到"), "說明文字已拿掉");
+  ok(await pg.locator(".chip").first().evaluate(e => getComputedStyle(e).borderRadius) === "8px", "篩選按鈕是方框圓角");
+  for (const [v, cls, pub] of [["open", "", true], ["almost", "almost", true], ["full", "full", false], ["closed", "closed", false]]) {
+    await pg.selectOption("#gstatus", v);
+    const g = await pg.evaluate(() => JSON.parse(localStorage.getItem("subgroup-manager-v1")).groups[0]);
+    ok(g.status === v && g.public === pub && (await pg.getAttribute("#gstatus", "class")).trim() === `pubsel ${cls}`.trim() && await pg.inputValue("#gstatus") === v, "狀態可切換並儲存 " + v);
+  }
+  await pg.selectOption("#gstatus", "open"); await pg.screenshot({ path: "/tmp/group.png" });
   await pg.setViewportSize({ width: 390, height: 800 });
   await pg.click('[data-act="full-event"][data-id="e1"]');
   const m = await pg.locator("#dlg").boundingBox(); ok(m.width === 390 && m.height === 800, "手機全螢幕");
   await pg.screenshot({ path: "/tmp/phone.png" });
+  await pg.click('#dlg [data-act="close"]'); await pg.screenshot({ path: "/tmp/phone-group.png" });
   ok(!errs.length, "沒有程式錯誤 " + errs.join(" | "));
   await b.close(); srv.close(); process.exit(fails ? 1 : 0);
 })();
