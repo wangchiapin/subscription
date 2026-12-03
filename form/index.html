@@ -205,6 +205,25 @@ dialog::backdrop{background:rgba(24,32,28,.5)}
 .x{background:none;border:0;font-size:20px;cursor:pointer;width:40px;height:40px;color:var(--soft)}
 .dlg-body{padding:16px 18px 20px}
 @media(max-width:600px){dialog{margin:auto 0 0;width:100%;max-width:100%;border-radius:14px 14px 0 0;border-width:1px 0 0}}
+/* 大視窗（教學活動完全展開、新增、編輯）：中間捲動，按鈕固定在下面 */
+dialog.big{width:min(1600px,80vw);height:90vh;max-width:calc(100vw - 24px);overflow:hidden}
+dialog.big[open]{display:flex;flex-direction:column}
+dialog.big .dlg-head{position:static;flex:none}
+dialog.big .dlg-head h2{min-width:0;overflow-wrap:anywhere}
+dialog.big .dlg-body{flex:1;min-height:0;display:flex;flex-direction:column;padding:0}
+.bigform{flex:1;min-height:0;display:flex;flex-direction:column}
+.bigscroll{flex:1;min-height:0;overflow:auto;padding:14px 22px 20px}
+.bigfoot{flex:none;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:10px;padding:12px 22px calc(12px + env(safe-area-inset-bottom));border-top:1px solid var(--line)}
+.day{border-top:1px solid #C6CCC7;padding:12px 0 14px}
+.day .dname{display:block;font-weight:700;margin-bottom:6px}
+.day p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.day p.blank{color:#9AA39D}
+.day textarea{overflow:hidden;line-height:1.6;min-height:72px}
+.bigscroll > .sub{margin-bottom:10px}
+.bigform .bigscroll .grid2,.bigform .bigscroll > label{margin-bottom:12px}
+@media(max-width:1000px){dialog.big{width:calc(100vw - 24px)}}
+@media(max-width:600px){dialog.big{margin:0;width:100%;max-width:100%;height:100dvh;max-height:100dvh;border-radius:0;border:0}}
+.evbtns{display:flex;gap:6px;flex:none}
 .pay-row{display:grid;grid-template-columns:1fr auto;gap:2px 12px;padding:10px 0;border-top:1px solid var(--line)}
 .pay-row:first-child{border-top:0}
 .pay-row .sub{display:block}
@@ -572,7 +591,8 @@ const countBy = ms => ({ all: ms.filter(m => !m.archived).length, attn: ms.filte
    5. 畫面
    ===================================================================== */
 function toast(msg, act) {
-  const t = $("#toast");
+  const t = $("#toast"), host = $("#confirm").open ? $("#confirm") : $("#dlg").open ? $("#dlg") : document.body;
+  if (t.parentNode !== host) host.appendChild(t);   // 視窗開著時，提示要放在視窗裡才不會被蓋住
   t.innerHTML = `<span>${esc(msg)}</span>${act ? `<button type="button" id="toast-act">${esc(act.label)}</button>` : ""}`;
   t.style.pointerEvents = act ? "auto" : "none";
   t.classList.add("show");
@@ -768,7 +788,8 @@ function actRow(a) {
 
 function eventCard(e, open) {
   return `<div class="req" data-ev="${e.id}"><div class="evhead" data-act="toggle-event" data-id="${e.id}"><div><b>${esc(e.title)}</b><span class="sub">${esc(e.date)}　${esc(EVENT_TYPES[e.type] || e.type)}</span></div>
-      <button class="btn sm" data-act="toggle-event" data-id="${e.id}" aria-expanded="${open}">${open ? "收合" : "展開"}</button></div>
+      <div class="evbtns"><button class="btn sm" data-act="full-event" data-id="${e.id}">完全展開</button>
+      <button class="btn sm" data-act="toggle-event" data-id="${e.id}" aria-expanded="${open}">${open ? "收合" : "展開"}</button></div></div>
     <div class="evbody" ${open ? "" : "hidden"}>
     ${e.desc ? `<p style="margin:8px 0 0">${esc(e.desc).replace(/\n/g, "<br>")}</p>` : ""}
     <div class="acts" style="margin-top:10px">
@@ -778,22 +799,112 @@ function eventCard(e, open) {
     </div></div></div>`;
 }
 
+/* ---- 教學活動的說明：分成星期一到星期日 + 老師備忘／其他。資料庫仍然只存一段文字（desc） ---- */
+const DAYS = [["一", "lunes"], ["二", "martes"], ["三", "miércoles"], ["四", "jueves"], ["五", "viernes"], ["六", "sábado"], ["日", "domingo"]]
+  .map(([zh, es]) => ({ zh, es, name: `星期${zh}${es}` }));
+const OTHER_NAME = "老師備忘／其他";
+const DAY_LINE = "──────────";
+const isRule = l => /^\s*([-—–─━_*=⸻]\s*){3,}$|^\s*⸻\s*$/.test(l);
+const trimBlock = lines => {
+  const a = lines.slice();
+  while (a.length && (!a[0].trim() || isRule(a[0]))) a.shift();
+  while (a.length && (!a[a.length - 1].trim() || isRule(a[a.length - 1]))) a.pop();
+  return a.join("\n");
+};
+const lead = /^[^0-9A-Za-zÀ-ɏ一-鿿]+/;   // 行首的表情符號、星號、井號、括號
+/* 判斷一行是不是某一天的開頭；是的話回傳第幾天與要留下的文字 */
+function dayHead(line) {
+  const t = line.replace(lead, "");
+  for (let i = 0; i < 7; i++) {
+    const { zh, es } = DAYS[i];
+    const zhRe = `(?:星期|週|周|禮拜|礼拜)(?:${zh}${i === 6 ? "|天" : ""})`;
+    const esRe = es.replace("é", "[eé]").replace("á", "[aá]");
+    const m = t.match(new RegExp(`^(?:${zhRe}(?:\\s*[（(/／|｜]?\\s*${esRe}\\s*[）)]?)?|${esRe}(?![A-Za-zÀ-ɏ])(?:\\s*[（(/／|｜]?\\s*${zhRe}\\s*[）)]?)?)`, "i"));
+    if (!m) continue;
+    const rest = t.slice(m[0].length);
+    if (!/^\s*($|[-—–:：|｜（(*_·•】\]])/.test(rest)) return null;   // 例如「週二、週四需要…」只是句子，不是標題
+    const extra = rest.replace(/^[\s\-—–:：|｜*_·•】\]]+/, "").replace(/[\s*_]+$/, "");
+    return { i, extra };
+  }
+  return null;
+}
+function memoHead(line) {
+  if (line.length > 40 || !/老[師师][備备]忘/.test(line)) return null;
+  return { extra: line.replace(/老[師师][備备]忘|[／/]\s*其他|[（(][^）)]*[）)]/g, "").replace(/[^0-9A-Za-zÀ-ɏ一-鿿]/g, "") ? line : "" };
+}
+function parseDays(desc) {
+  const days = DAYS.map(() => []), other = [];
+  let cur = other, memo = false, found = 0;
+  for (const line of String(desc || "").replace(/\r\n?/g, "\n").split("\n")) {
+    const m = memoHead(line);
+    if (m) { cur = other; memo = true; if (other.length) other.push(""); if (m.extra) other.push(m.extra); continue; }
+    const d = memo ? null : dayHead(line);
+    if (d) {
+      cur = days[d.i]; found++;
+      if (cur.length) cur.push("");
+      if (d.extra) cur.push(d.extra);
+      continue;
+    }
+    cur.push(line);
+  }
+  return { days: days.map(trimBlock), other: trimBlock(other), found };
+}
+function composeDays(days, other) {
+  const o = other.trim();
+  if (!days.some(d => d.trim())) return o;   // 不分天的活動：照原樣存，不加星期標題
+  const parts = DAYS.map((d, i) => `${d.name}\n${days[i].trim()}`.trim());
+  if (o) parts.push(`${OTHER_NAME}\n${o}`);
+  return parts.join(`\n\n${DAY_LINE}\n\n`);
+}
+
+function openEventView(id) {
+  const e = eventById(id); if (!e) return;
+  const p = parseDays(e.desc);
+  const sec = (name, text) => `<section class="day"><span class="dname">${name}</span>${text ? `<p>${esc(text)}</p>` : `<p class="blank">（空白）</p>`}</section>`;
+  openDlg(e.title, `<div class="bigscroll"><span class="sub">${esc(e.date)}　${esc(EVENT_TYPES[e.type] || e.type)}</span>
+      ${DAYS.map((d, i) => sec(d.name, p.days[i])).join("")}${sec(OTHER_NAME, p.other)}</div>
+    <div class="bigfoot">
+      <button class="btn primary" data-act="copy-event" data-id="${e.id}">複製</button>
+      <button class="btn" data-act="edit-event" data-id="${e.id}">編輯</button>
+      <button class="btn danger" data-act="del-event" data-id="${e.id}">刪除</button>
+    </div>`, true);
+}
+
+const growBox = t => { t.style.height = "auto"; t.style.height = t.scrollHeight + 2 + "px"; };
+
 function openEventForm(groupId, eventId) {
   const editing = eventId ? eventById(eventId) : null;
   const e = editing || { title: "", date: todayStr(), type: "checkin", desc: "" };
-  openDlg(editing ? "編輯教學活動" : "新增教學活動", `<form id="eform" class="form" autocomplete="off">
+  const p = parseDays(e.desc);
+  const box = (name, key, text) => `<label class="day"><span class="dname">${name}</span><textarea name="${key}" rows="2">${esc(text)}</textarea></label>`;
+  openDlg(editing ? "編輯教學活動" : "新增教學活動", `<form id="eform" class="bigform" autocomplete="off"><div class="bigscroll">
     <label><span class="lbl">標題</span><input name="title" required maxlength="80" value="${esc(e.title)}"></label>
     <div class="grid2">
       <label><span class="lbl">日期</span><input name="date" type="date" required value="${esc(e.date)}"></label>
       <label><span class="lbl">類型</span><select name="type">${Object.entries(EVENT_TYPES).map(([k, l]) => `<option value="${k}" ${k === e.type ? "selected" : ""}>${l}</option>`).join("")}</select></label>
     </div>
-    <label><span class="lbl">說明 <span class="opt">(選填)</span></span><textarea name="desc" rows="3">${esc(e.desc)}</textarea></label>
-    <div class="foot"><button type="button" class="btn" data-act="close">取消</button><button class="btn primary">${editing ? "儲存變更" : "新增活動"}</button></div>
-  </form>`);
-  $("#eform").onsubmit = async ev => {
+    <span class="lbl">說明 <span class="opt">(選填；把 AI 的整段回答貼進任一格，會自動分到各天)</span></span>
+    ${DAYS.map((d, i) => box(d.name, "day" + i, p.days[i])).join("")}${box(OTHER_NAME, "other", p.other)}
+    </div>
+    <div class="bigfoot"><button type="button" class="btn" data-act="close">取消</button><button class="btn primary">${editing ? "儲存變更" : "新增活動"}</button></div>
+  </form>`, true);
+  const form = $("#eform"), areas = [...form.querySelectorAll("textarea")];
+  areas.forEach(growBox);
+  form.addEventListener("input", ev => { if (ev.target.tagName === "TEXTAREA") growBox(ev.target); });
+  /* 貼上含兩天以上標題的整段文字：分到各格；格子裡原有的字保留，新的接在後面 */
+  form.addEventListener("paste", ev => {
+    if (ev.target.tagName !== "TEXTAREA") return;
+    const q = parseDays(ev.clipboardData.getData("text"));
+    if (q.found < 2) return;
+    ev.preventDefault();
+    [...q.days, q.other].forEach((text, i) => { if (text) areas[i].value = [areas[i].value.trim(), text].filter(Boolean).join("\n\n"); });
+    areas.forEach(growBox); toast("已自動分到各天");
+  });
+  form.onsubmit = async ev => {
     ev.preventDefault();
     const f = ev.target;
-    const obj = { ...(editing || { id: uid(), groupId, createdAt: Date.now() }), title: f.elements.title.value.trim(), date: f.elements.date.value, type: f.elements.type.value, desc: f.elements.desc.value.trim() };
+    const desc = composeDays(DAYS.map((d, i) => f.elements["day" + i].value), f.elements.other.value);
+    const obj = { ...(editing || { id: uid(), groupId, createdAt: Date.now() }), title: f.elements.title.value.trim(), date: f.elements.date.value, type: f.elements.type.value, desc };
     closeDlg();
     try { await store.put("events", obj); toast(editing ? "已儲存變更" : "已新增活動"); } catch (err) { console.error(err); toast("儲存失敗"); }
   };
@@ -825,11 +936,14 @@ function buildWeeklyPrompt({ topic, grammar, prev }) {
   L.push("- 週四：聽力練習（請老師錄音，學員聽完回答）");
   L.push("- 週五：自己說（學員用本週學的內容自己造句、錄語音）");
   L.push("- 週六（選擇性）：一個和生活有關的小任務，不想做也沒關係");
+  L.push("- 週日：休息（只用一句西班牙文說今天休息，不安排任何任務）");
   L.push("- 每天都要有一個 5 到 10 秒的語音小任務，一週共 5 個，讓學員很容易就完成。");
   L.push("");
   L.push("【格式規則】");
-  L.push("1. 每天一個獨立的區塊，開頭寫星期幾與當天的重點，內容可以直接整段貼進 WhatsApp。");
-  L.push("2. WhatsApp 的粗體用單個星號，例如 *重點*。不要用 Markdown 的標題、表格或雙星號。");
+  L.push("1. 從星期一到星期日，每天一個獨立的區塊。區塊的第一行固定只寫下面的標題（照抄，單獨一行），第二行起寫當天的重點與內容，內容可以直接整段貼進 WhatsApp：");
+  L.push("   " + DAYS.map(d => d.name).join("、"));
+  L.push("   區塊和區塊之間用一條分隔線隔開：單獨一行輸入 ---，這一行的前後各空一行（畫面上會顯示成灰色線條）。不要把整份內容放進程式碼框。");
+  L.push("2. WhatsApp 的粗體用單個星號，例如 *重點*。除了分隔線以外，不要用 Markdown 的標題、表格或雙星號。");
   L.push("3. 說明、指示、問題都用西班牙文寫成文字（不要做成語音）。");
   L.push("4. 中文一律用簡體字，後面接拼音。拼音每個音節分開寫，真正的輕聲不標聲調符號，例如：不好意思 bù hǎo yì sì、起来 qǐ lái、谢谢 xiè xie。");
   L.push("5. 用字、用詞與讀音都按照台灣的習慣（只是用簡體字書寫），不要用中國大陸的說法，例如要寫「计程车」「萤幕」，不要寫「出租车」「屏幕」；讀音以台灣教育部標準為準。");
@@ -840,7 +954,7 @@ function buildWeeklyPrompt({ topic, grammar, prev }) {
   L.push("- 新單字最多 8 到 10 個，其中大部分要和主題直接相關，而且是生活中真的會用到的。");
   L.push("- 句子要短，優先使用學員已經學過的字。");
   L.push("");
-  L.push("【最後請另外附上「老師備忘」（不是給學員看的）】");
+  L.push("【星期日之後，再用一條分隔線隔開，另外附上一個區塊，第一行只寫「老師備忘」（不是給學員看的）】");
   L.push("- 週二、週四需要我錄音的稿子（逐句列出，附拼音）。");
   L.push("- 週四聽力題的答案。");
   L.push("- 這週有哪些地方學員最容易出錯，我該提醒什麼。");
@@ -877,7 +991,7 @@ async function delEvent(id) {
   const e = eventById(id); if (!e) return;
   const ok = await confirmBox(`刪除「${e.title}」？`, "這筆教學活動記錄會被永久刪除。", "刪除活動");
   if (!ok) return;
-  try { await store.remove("events", id); toast("已刪除活動"); } catch (err) { console.error(err); toast("刪除失敗"); }
+  try { await store.remove("events", id); if ($("#dlg").open && $(`#dlg [data-act="del-event"][data-id="${id}"]`)) closeDlg(); toast("已刪除活動"); } catch (err) { console.error(err); toast("刪除失敗"); }
 }
 
 function reqHTML(r) {
@@ -941,9 +1055,9 @@ function renderList() {
 /* =====================================================================
    6. 對話框
    ===================================================================== */
-function openDlg(title, body) {
+function openDlg(title, body, big) {
   $("#dlg-title").textContent = title; $("#dlg-body").innerHTML = body;
-  const d = $("#dlg"); if (!d.open) d.showModal(); d.scrollTop = 0;
+  const d = $("#dlg"); d.classList.toggle("big", !!big); if (!d.open) d.showModal(); d.scrollTop = 0;
 }
 const closeDlg = () => { const d = $("#dlg"); if (d.open) d.close(); };
 
@@ -1474,6 +1588,7 @@ const actions = {
     const b = card.querySelector("button[data-act=toggle-event]"); b.textContent = open ? "收合" : "展開"; b.setAttribute("aria-expanded", open);
     if (open) { state.evClosed.delete(id); state.evOpened.add(id); } else { state.evOpened.delete(id); state.evClosed.add(id); }
   },
+  "full-event": openEventView,
   "edit-event": id => openEventForm(eventById(id).groupId, id),
   "del-event": delEvent,
   "new-member": () => openMemberForm(state.groupId),
