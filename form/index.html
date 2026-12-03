@@ -1560,7 +1560,7 @@ const actions = {
     try { await store.remove("requests", id); toast("已刪除"); } catch (e) { console.error(e); toast("刪除失敗"); }
   },
   "go-group": id => { state.view = "group"; state.groupId = id; state.q = ""; state.evq = ""; state.evOpened.clear(); state.evClosed.clear(); state.filter = "all"; render(); window.scrollTo(0, 0); },
-  "go-events": id => { state.view = "group"; state.groupId = id; state.q = ""; state.evq = ""; state.evOpened.clear(); state.evClosed.clear(); state.filter = "all"; render(); const s = document.getElementById("evsec"); if (s) s.scrollIntoView({ block: "start" }); },
+  "go-events": id => { state.view = "group"; state.groupId = id; state.q = ""; state.evq = ""; state.evOpened.clear(); state.evClosed.clear(); state.filter = "all"; render(); window.scrollTo(0, 0); },
   "copy-event": id => {
     const e = eventById(id); if (!e) return;
     copyText([e.title, e.desc].filter(Boolean).join("\n\n"));

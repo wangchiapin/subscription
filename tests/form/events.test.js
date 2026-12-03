@@ -71,6 +71,14 @@ const AI = "星期一lunes\n學習\n\n---\n\n星期二martes\n跟讀\n\n---\n\n*
     ok(g.status === v && g.public === pub && (await pg.getAttribute("#gstatus", "class")).trim() === `pubsel ${cls}`.trim() && await pg.inputValue("#gstatus") === v, "狀態可切換並儲存 " + v);
   }
   await pg.selectOption("#gstatus", "open"); await pg.screenshot({ path: "/tmp/group.png" });
+  for (const [w, h] of [[1920, 600], [390, 600]]) {
+    await pg.setViewportSize({ width: w, height: h });
+    for (const act of ["go-events", "go-group"]) {
+      await pg.click('.tab:has-text("總覽")'); await pg.evaluate(() => window.scrollTo(0, 9999));
+      await pg.click(`#main [data-act="${act}"]`);
+      ok(await pg.evaluate(() => window.scrollY) === 0, `${w} 寬 ${act} 停在最上面`);
+    }
+  }
   await pg.setViewportSize({ width: 390, height: 800 });
   await pg.click('[data-act="full-event"][data-id="e1"]');
   const m = await pg.locator("#dlg").boundingBox(); ok(m.width === 390 && m.height === 800, "手機全螢幕");
