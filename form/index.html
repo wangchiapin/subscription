@@ -225,7 +225,8 @@ dialog.big .dlg-body{flex:1;min-height:0;display:flex;flex-direction:column;padd
 .evbtns{display:flex;gap:6px;flex:none}
 .evphoto img{display:block;max-width:100%;max-height:320px;border:1px solid var(--line);border-radius:8px;margin-bottom:10px;cursor:pointer}
 .evphoto.zoom img{max-height:none}
-.evpick{margin-bottom:12px}
+.evpick{display:flex;gap:8px;margin-top:8px}
+.day .evphoto img{margin:8px 0 0}
 .pay-row{display:grid;grid-template-columns:1fr auto;gap:2px 12px;padding:10px 0;border-top:1px solid var(--line)}
 .pay-row:first-child{border-top:0}
 .pay-row .sub{display:block}
@@ -797,7 +798,7 @@ function actRow(a) {
 }
 
 function eventCard(e, open) {
-  return `<div class="req" data-ev="${e.id}"><div class="evhead" data-act="toggle-event" data-id="${e.id}"><div><b>${esc(e.title)}</b><span class="sub">${esc(e.date)}　${esc(EVENT_TYPES[e.type] || e.type)}${e.hasPhoto ? "　🖼 有照片" : ""}</span></div>
+  return `<div class="req" data-ev="${e.id}"><div class="evhead" data-act="toggle-event" data-id="${e.id}"><div><b>${esc(e.title)}</b><span class="sub">${esc(e.date)}　${esc(EVENT_TYPES[e.type] || e.type)}${photoSlots(e).length ? `　🖼 照片 ${photoSlots(e).length} 張` : ""}</span></div>
       <div class="evbtns"><button class="btn sm" data-act="full-event" data-id="${e.id}">完全展開</button>
       <button class="btn sm" data-act="toggle-event" data-id="${e.id}" aria-expanded="${open}">${open ? "收合" : "展開"}</button></div></div>
     <div class="evbody" ${open ? "" : "hidden"}>
@@ -870,19 +871,23 @@ function composeDays(days, other) {
 function openEventView(id) {
   const e = eventById(id); if (!e) return;
   const p = parseDays(e.desc);
-  const sec = (name, text) => `<section class="day"><span class="dname">${name}</span>${text ? `<p>${esc(text)}</p>` : `<p class="blank">（空白）</p>`}</section>`;
+  const slots = photoSlots(e);
+  const sec = (name, text, i) => `<section class="day"><span class="dname">${name}</span>${text ? `<p>${esc(text)}</p>` : slots.includes(i) ? "" : `<p class="blank">（空白）</p>`}${slots.includes(i) ? `<div class="evphoto" data-slot="${i}"><span class="hint">照片讀取中…</span></div>` : ""}</section>`;
   openDlg(e.title, `<div class="bigscroll"><span class="sub">${esc(e.date)}　${esc(EVENT_TYPES[e.type] || e.type)}</span>
-      ${e.hasPhoto ? `<div id="evphoto" class="evphoto"><span class="hint">照片讀取中…</span></div>` : ""}
-      ${DAYS.map((d, i) => sec(d.name, p.days[i])).join("")}${sec(OTHER_NAME, p.other)}</div>
+      ${DAYS.map((d, i) => sec(d.name, p.days[i], i)).join("")}${sec(OTHER_NAME, p.other, OTHER_SLOT)}</div>
     <div class="bigfoot">
       <button class="btn primary" data-act="copy-event" data-id="${e.id}">複製</button>
       <button class="btn" data-act="edit-event" data-id="${e.id}">編輯</button>
       <button class="btn danger" data-act="del-event" data-id="${e.id}">刪除</button>
     </div>`, true);
-  if (e.hasPhoto) showPhoto($("#evphoto"), e.id);
+  slots.forEach(i => showPhoto($(`#dlg .evphoto[data-slot="${i}"]`), photoId(e.id, i)));
 }
 
-/* ---- 活動照片（每個活動一張） ---- */
+/* ---- 活動照片：每一天一張，「老師備忘／其他」也可以放一張 ---- */
+const OTHER_SLOT = 7;
+/* 第 8 格沿用活動 id 當照片 id：之前「一個活動一張」存的照片會出現在這一格 */
+const photoId = (eventId, slot) => slot === OTHER_SLOT ? eventId : `${eventId}_${slot}`;
+const photoSlots = e => e.photos || (e.hasPhoto ? [OTHER_SLOT] : []);
 async function showPhoto(box, id) {
   let src = "";
   try { src = await store.getPhoto(id); } catch (err) { console.error(err); }
@@ -912,19 +917,18 @@ function openEventForm(groupId, eventId) {
   const editing = eventId ? eventById(eventId) : null;
   const e = editing || { title: "", date: todayStr(), type: "checkin", desc: "" };
   const p = parseDays(e.desc);
-  const box = (name, key, text) => `<label class="day"><span class="dname">${name}</span><textarea name="${key}" rows="2">${esc(text)}</textarea></label>`;
+  const box = (name, key, text, i) => `<div class="day" data-slot="${i}"><label><span class="dname">${name}</span><textarea name="${key}" rows="2">${esc(text)}</textarea></label>
+      <div class="evphoto"></div>
+      <div class="evpick"><label class="btn sm"><span>加照片</span><input type="file" accept="image/*" hidden></label>
+      <button type="button" class="btn sm danger" hidden>移除照片</button></div></div>`;
   openDlg(editing ? "編輯教學活動" : "新增教學活動", `<form id="eform" class="bigform" autocomplete="off"><div class="bigscroll">
     <label><span class="lbl">標題</span><input name="title" required maxlength="80" value="${esc(e.title)}"></label>
     <div class="grid2">
       <label><span class="lbl">日期</span><input name="date" type="date" required value="${esc(e.date)}"></label>
       <label><span class="lbl">類型</span><select name="type">${Object.entries(EVENT_TYPES).map(([k, l]) => `<option value="${k}" ${k === e.type ? "selected" : ""}>${l}</option>`).join("")}</select></label>
     </div>
-    <div class="evpick"><span class="lbl">照片 <span class="opt">(選填，一張；也可以直接貼上截圖)</span></span>
-      <div id="evphoto" class="evphoto"></div>
-      <label class="btn sm" id="photopick"><span></span><input type="file" accept="image/*" hidden></label>
-      <button type="button" class="btn sm danger" id="photodel" hidden>移除照片</button></div>
-    <span class="lbl">說明 <span class="opt">(選填；把 AI 的整段回答貼進任一格，會自動分到各天)</span></span>
-    ${DAYS.map((d, i) => box(d.name, "day" + i, p.days[i])).join("")}${box(OTHER_NAME, "other", p.other)}
+    <span class="lbl">說明 <span class="opt">(選填；把 AI 的整段回答貼進任一格，會自動分到各天。每一格可以放一張照片，點進那一格直接貼上截圖也行)</span></span>
+    ${DAYS.map((d, i) => box(d.name, "day" + i, p.days[i], i)).join("")}${box(OTHER_NAME, "other", p.other, OTHER_SLOT)}
     </div>
     <div class="bigfoot"><button type="button" class="btn" data-act="close">取消</button><button class="btn primary">${editing ? "儲存變更" : "新增活動"}</button></div>
   </form>`, true);
@@ -932,19 +936,27 @@ function openEventForm(groupId, eventId) {
   areas.forEach(growBox);
   form.addEventListener("input", ev => { if (ev.target.tagName === "TEXTAREA") growBox(ev.target); });
   /* 貼上含兩天以上標題的整段文字：分到各格；格子裡原有的字保留，新的接在後面 */
-  /* 照片：photo 是 undefined 代表沒改過，"" 代表移除 */
-  let photo, busy = null;
-  const box2 = $("#evphoto"), del = $("#photodel"), file = form.querySelector('input[type="file"]');
-  const mark = has => { del.hidden = !has; $("#photopick span").textContent = has ? "換照片" : "加照片"; };
-  const preview = src => { box2.innerHTML = src ? `<img src="${esc(src)}" alt="活動照片">` : ""; mark(!!src); };
-  mark(!!e.hasPhoto);
-  if (e.hasPhoto) showPhoto(box2, e.id).then(() => { if (photo !== undefined) preview(photo); });
-  const pick = f => busy = shrinkPhoto(f).then(src => { photo = src; preview(src); }).catch(err => { console.error(err); toast("無法讀取這張圖片"); });
-  file.onchange = () => { if (file.files[0]) pick(file.files[0]); file.value = ""; };
-  del.onclick = () => { photo = ""; preview(""); };
+  /* 照片：changed 記有改過的格子，值是新照片，"" 代表移除 */
+  const had = editing ? photoSlots(editing) : [], changed = {}, busy = [];
+  const slots = [...form.querySelectorAll(".day[data-slot]")].map(el => {
+    const i = Number(el.dataset.slot), view = el.querySelector(".evphoto"), del = el.querySelector(".evpick button"), file = el.querySelector('input[type="file"]');
+    const mark = has => { del.hidden = !has; el.querySelector(".evpick span").textContent = has ? "換照片" : "加照片"; };
+    const preview = src => { view.innerHTML = src ? `<img src="${esc(src)}" alt="照片">` : ""; mark(!!src); };
+    mark(had.includes(i));
+    if (had.includes(i)) showPhoto(view, photoId(e.id, i)).then(() => { if (i in changed) preview(changed[i]); });
+    const pick = f => busy.push(shrinkPhoto(f).then(src => { changed[i] = src; preview(src); }).catch(err => { console.error(err); toast("無法讀取這張圖片"); }));
+    file.onchange = () => { if (file.files[0]) pick(file.files[0]); file.value = ""; };
+    del.onclick = () => { changed[i] = ""; preview(""); };
+    return { pick };
+  });
   form.addEventListener("paste", ev => {
     const img = [...ev.clipboardData.files].find(f => f.type.startsWith("image/"));
-    if (img && !ev.clipboardData.getData("text")) { ev.preventDefault(); pick(img); return; }
+    if (img && !ev.clipboardData.getData("text")) {
+      ev.preventDefault();
+      const day = ev.target.closest(".day[data-slot]");
+      if (day) slots[Number(day.dataset.slot)].pick(img); else toast("先點一下要放照片的那一天，再貼上");
+      return;
+    }
     if (ev.target.tagName !== "TEXTAREA") return;
     const q = parseDays(ev.clipboardData.getData("text"));
     if (q.found < 2) return;
@@ -955,14 +967,17 @@ function openEventForm(groupId, eventId) {
   form.onsubmit = async ev => {
     ev.preventDefault();
     const f = ev.target;
-    if (busy) await busy;
+    await Promise.all(busy);
     const desc = composeDays(DAYS.map((d, i) => f.elements["day" + i].value), f.elements.other.value);
     const obj = { ...(editing || { id: uid(), groupId, createdAt: Date.now() }), title: f.elements.title.value.trim(), date: f.elements.date.value, type: f.elements.type.value, desc };
-    if (photo !== undefined) obj.hasPhoto = !!photo;
+    obj.photos = [0, 1, 2, 3, 4, 5, 6, OTHER_SLOT].filter(i => i in changed ? changed[i] : had.includes(i));
+    delete obj.hasPhoto;
     closeDlg();
     try {
-      if (photo !== undefined && (photo || editing?.hasPhoto)) await store.setPhoto(obj.id, photo);   // 先存照片，失敗就不會標成「有照片」
-      await store.put("events", obj); toast(editing ? "已儲存變更" : "已新增活動");
+      for (const [i, src] of Object.entries(changed)) if (src) await store.setPhoto(photoId(obj.id, Number(i)), src);   // 先存照片，失敗就不會標成有照片
+      await store.put("events", obj);
+      for (const [i, src] of Object.entries(changed)) if (!src && had.includes(Number(i))) await store.setPhoto(photoId(obj.id, Number(i)), "");
+      toast(editing ? "已儲存變更" : "已新增活動");
     } catch (err) { console.error(err); toast("儲存失敗"); }
   };
 }
@@ -1048,7 +1063,7 @@ async function delEvent(id) {
   const e = eventById(id); if (!e) return;
   const ok = await confirmBox(`刪除「${e.title}」？`, "這筆教學活動記錄會被永久刪除。", "刪除活動");
   if (!ok) return;
-  try { if (e.hasPhoto) await store.setPhoto(id, ""); await store.remove("events", id); if ($("#dlg").open && $(`#dlg [data-act="del-event"][data-id="${id}"]`)) closeDlg(); toast("已刪除活動"); } catch (err) { console.error(err); toast("刪除失敗"); }
+  try { for (const i of photoSlots(e)) await store.setPhoto(photoId(id, i), ""); await store.remove("events", id); if ($("#dlg").open && $(`#dlg [data-act="del-event"][data-id="${id}"]`)) closeDlg(); toast("已刪除活動"); } catch (err) { console.error(err); toast("刪除失敗"); }
 }
 
 function reqHTML(r) {
