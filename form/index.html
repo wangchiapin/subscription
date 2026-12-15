@@ -227,6 +227,8 @@ dialog.big .dlg-body{flex:1;min-height:0;display:flex;flex-direction:column;padd
 .evphoto.zoom img{max-height:none}
 .evpick{display:flex;gap:8px;margin-top:8px}
 .day .evphoto img{margin:8px 0 0}
+.evbody .evphoto img{max-height:160px}
+.evbody .evphoto.zoom img{max-height:none}
 .pay-row{display:grid;grid-template-columns:1fr auto;gap:2px 12px;padding:10px 0;border-top:1px solid var(--line)}
 .pay-row:first-child{border-top:0}
 .pay-row .sub{display:block}
@@ -787,6 +789,24 @@ function renderEvents(gid) {
   $("#evbody").innerHTML = !all.length ? `<div class="empty">這個群組還沒有教學活動記錄。<br><button class="btn primary" data-act="new-event">新增第一筆活動</button></div>`
     : evs.length ? evs.map(e => eventCard(e, evIsOpen(e, latestId))).join("")
     : `<div class="empty">找不到包含「${esc(state.evq.trim())}」的教學活動。</div>`;
+  loadCardPhotos();
+}
+/* 只讀「展開中」活動的照片 */
+function loadCardPhotos() {
+  document.querySelectorAll("#evbody .evbody:not([hidden]) .evphoto[data-pid]").forEach(box => {
+    const id = box.dataset.pid; box.removeAttribute("data-pid");
+    showPhoto(box, id, box.dataset.ver);
+  });
+}
+/* 清單裡的內容；有照片時分天排，照片放在那一天的文字下面 */
+function cardText(e) {
+  const slots = photoSlots(e);
+  if (!slots.length) return e.desc ? `<p style="margin:8px 0 0">${esc(e.desc).replace(/\n/g, "<br>")}</p>` : "";
+  const p = parseDays(e.desc), byDay = p.found || slots.some(i => i !== OTHER_SLOT);
+  return [...p.days, p.other].map((text, i) => {
+    if (!text && !slots.includes(i)) return "";
+    return `<section class="day">${byDay ? `<span class="dname">${i === OTHER_SLOT ? OTHER_NAME : DAYS[i].name}</span>` : ""}${text ? `<p>${esc(text)}</p>` : ""}${slots.includes(i) ? `<div class="evphoto" data-pid="${photoId(e.id, i)}" data-ver="${e.photoAt || 0}"><span class="hint">照片讀取中…</span></div>` : ""}</section>`;
+  }).join("");
 }
 
 function actRow(a) {
@@ -802,7 +822,7 @@ function eventCard(e, open) {
       <div class="evbtns"><button class="btn sm" data-act="full-event" data-id="${e.id}">完全展開</button>
       <button class="btn sm" data-act="toggle-event" data-id="${e.id}" aria-expanded="${open}">${open ? "收合" : "展開"}</button></div></div>
     <div class="evbody" ${open ? "" : "hidden"}>
-    ${e.desc ? `<p style="margin:8px 0 0">${esc(e.desc).replace(/\n/g, "<br>")}</p>` : ""}
+    ${cardText(e)}
     <div class="acts" style="margin-top:10px">
       <button class="btn sm primary" data-act="copy-event" data-id="${e.id}">複製</button>
       <button class="btn sm" data-act="edit-event" data-id="${e.id}">編輯</button>
@@ -880,7 +900,7 @@ function openEventView(id) {
       <button class="btn" data-act="edit-event" data-id="${e.id}">編輯</button>
       <button class="btn danger" data-act="del-event" data-id="${e.id}">刪除</button>
     </div>`, true);
-  slots.forEach(i => showPhoto($(`#dlg .evphoto[data-slot="${i}"]`), photoId(e.id, i)));
+  slots.forEach(i => showPhoto($(`#dlg .evphoto[data-slot="${i}"]`), photoId(e.id, i), e.photoAt || 0));
 }
 
 /* ---- 活動照片：每一天一張，「老師備忘／其他」也可以放一張 ---- */
@@ -888,9 +908,12 @@ const OTHER_SLOT = 7;
 /* 第 8 格沿用活動 id 當照片 id：之前「一個活動一張」存的照片會出現在這一格 */
 const photoId = (eventId, slot) => slot === OTHER_SLOT ? eventId : `${eventId}_${slot}`;
 const photoSlots = e => e.photos || (e.hasPhoto ? [OTHER_SLOT] : []);
-async function showPhoto(box, id) {
-  let src = "";
-  try { src = await store.getPhoto(id); } catch (err) { console.error(err); }
+const photoCache = new Map();   // 清單重畫很頻繁，讀過的照片先記著
+async function showPhoto(box, id, ver = 0) {
+  const key = `${id}@${ver}`;
+  let src = photoCache.get(key) || "";
+  try { src ||= await store.getPhoto(id); } catch (err) { console.error(err); }
+  if (src) photoCache.set(key, src);
   if (!src.startsWith("data:image/")) { box.innerHTML = `<span class="hint">照片讀取失敗</span>`; return; }
   box.innerHTML = `<img src="${esc(src)}" alt="活動照片" title="點一下放大／縮小">`;
   box.firstChild.onclick = () => box.classList.toggle("zoom");
@@ -943,7 +966,7 @@ function openEventForm(groupId, eventId) {
     const mark = has => { del.hidden = !has; el.querySelector(".evpick span").textContent = has ? "換照片" : "加照片"; };
     const preview = src => { view.innerHTML = src ? `<img src="${esc(src)}" alt="照片">` : ""; mark(!!src); };
     mark(had.includes(i));
-    if (had.includes(i)) showPhoto(view, photoId(e.id, i)).then(() => { if (i in changed) preview(changed[i]); });
+    if (had.includes(i)) showPhoto(view, photoId(e.id, i), e.photoAt || 0).then(() => { if (i in changed) preview(changed[i]); });
     const pick = f => busy.push(shrinkPhoto(f).then(src => { changed[i] = src; preview(src); }).catch(err => { console.error(err); toast("無法讀取這張圖片"); }));
     file.onchange = () => { if (file.files[0]) pick(file.files[0]); file.value = ""; };
     del.onclick = () => { changed[i] = ""; preview(""); };
@@ -972,6 +995,7 @@ function openEventForm(groupId, eventId) {
     const obj = { ...(editing || { id: uid(), groupId, createdAt: Date.now() }), title: f.elements.title.value.trim(), date: f.elements.date.value, type: f.elements.type.value, desc };
     obj.photos = [0, 1, 2, 3, 4, 5, 6, OTHER_SLOT].filter(i => i in changed ? changed[i] : had.includes(i));
     delete obj.hasPhoto;
+    if (Object.keys(changed).length) obj.photoAt = Date.now();   // 照片有改，清單才會重新讀
     closeDlg();
     try {
       for (const [i, src] of Object.entries(changed)) if (src) await store.setPhoto(photoId(obj.id, Number(i)), src);   // 先存照片，失敗就不會標成有照片
@@ -1656,6 +1680,7 @@ const actions = {
     const card = document.querySelector(`[data-ev="${id}"]`); if (!card) return;
     const body = card.querySelector(".evbody"), open = body.hidden;   // hidden 代表目前收合，這次要展開
     body.hidden = !open;
+    if (open) loadCardPhotos();
     const b = card.querySelector("button[data-act=toggle-event]"); b.textContent = open ? "收合" : "展開"; b.setAttribute("aria-expanded", open);
     if (open) { state.evClosed.delete(id); state.evOpened.add(id); } else { state.evOpened.delete(id); state.evClosed.add(id); }
   },

@@ -97,6 +97,11 @@ const AI = "星期一lunes\n學習\n\n---\n\n星期二martes\n跟讀\n\n---\n\n*
   await edit(); ok(await pg.locator("#eform input[type=file]").count() === 8, "每一格都能加照片");
   await add(0, png); await add(2, png); await save();
   const ph = await photos(); ok(await keys() === "e1_0,e1_2" && ph.every(x => x.startsWith("data:image/jpeg") && x.length <= 900000), "兩天各存一張");
+  const card = '.gscroll [data-ev="e1"]';
+  if (await pg.locator(`${card} .evbody`).isHidden()) await pg.click(`${card} button[data-act="toggle-event"]`);
+  await pg.waitForSelector(`${card} .evphoto img >> nth=1`);
+  ok(await pg.locator(`${card} .evphoto img`).count() === 2 && await pg.locator(`${card} .evphoto img`).first().isVisible(), "清單展開就看得到照片");
+  await pg.screenshot({ path: "/tmp/card.png" });
   await openE1(); await pg.waitForSelector('#dlg .evphoto[data-slot="0"] img'); await pg.waitForSelector('#dlg .evphoto[data-slot="2"] img');
   ok(await pg.locator("#dlg .evphoto").count() === 2, "照片顯示在各自那一天");
   await pg.screenshot({ path: "/tmp/photo-view.png" });
