@@ -223,6 +223,9 @@ dialog.big .dlg-body{flex:1;min-height:0;display:flex;flex-direction:column;padd
 @media(max-width:1000px){dialog.big{width:calc(100vw - 24px)}}
 @media(max-width:600px){dialog.big{margin:0;width:100%;max-width:100%;height:100dvh;max-height:100dvh;border-radius:0;border:0}}
 .evbtns{display:flex;gap:6px;flex:none}
+.evphoto img{display:block;max-width:100%;max-height:320px;border:1px solid var(--line);border-radius:8px;margin-bottom:10px;cursor:pointer}
+.evphoto.zoom img{max-height:none}
+.evpick{margin-bottom:12px}
 .pay-row{display:grid;grid-template-columns:1fr auto;gap:2px 12px;padding:10px 0;border-top:1px solid var(--line)}
 .pay-row:first-child{border-top:0}
 .pay-row .sub{display:block}
@@ -307,7 +310,7 @@ const FIREBASE_CONFIG = {
 };
 const ALLOWED_EMAILS = ["a2224907@gmail.com"]; // 允許登入的信箱；可放多個
 // Firestore 集合名稱（Apps Script 通知程式也會讀，要一致）
-const COLL = { groups: "sub_groups", members: "sub_members", settings: "sub_settings", requests: "sub_requests", activities: "sub_activity", events: "sub_events" };
+const COLL = { groups: "sub_groups", members: "sub_members", settings: "sub_settings", requests: "sub_requests", activities: "sub_activity", events: "sub_events", photos: "sub_event_photos" };
 
 const FIREBASE_READY = !String(FIREBASE_CONFIG.apiKey).startsWith("YOUR_");
 const allowList = ALLOWED_EMAILS.filter(e => e && !e.startsWith("YOUR_")).map(e => e.toLowerCase());
@@ -388,6 +391,14 @@ const local = {
     this.data[kind] = this.data[kind].filter(x => !ids.includes(x.id));
     this.persist();
   },
+  /* 活動照片：和活動分開存，打開活動時才讀 */
+  async getPhoto(id) { return this.data.photos?.[id] || ""; },
+  async setPhoto(id, src) {
+    const next = { ...this.data.photos };
+    if (src) next[id] = src; else delete next[id];
+    localStorage.setItem(LS_KEY, JSON.stringify({ ...this.data, photos: next }));   // 空間不夠會丟錯誤，讓畫面顯示儲存失敗
+    this.data.photos = next;
+  },
   async putStatus() {}   // 本機示範模式沒有介紹頁，不用同步
 };
 
@@ -442,6 +453,8 @@ async function makeFirestore() {
       [].concat(ids).forEach(id => b.delete(fs.doc(db, COLL[kind], id)));
       return b.commit();
     },
+    async getPhoto(id) { const d = await fs.getDoc(fs.doc(db, COLL.photos, id)); return d.exists() ? d.data().src : ""; },
+    async setPhoto(id, src) { const ref = fs.doc(db, COLL.photos, id); return src ? fs.setDoc(ref, { src }) : fs.deleteDoc(ref); },
     /* 同步到群組介紹頁讀的 portalStatus（公開可讀、只有管理員能寫）；merge 以免蓋掉統計頁的 off 欄位 */
     async putStatus(key, st) { return fs.setDoc(fs.doc(db, "portalStatus", key), { state: st }, { merge: true }); }
   };
@@ -784,7 +797,7 @@ function actRow(a) {
 }
 
 function eventCard(e, open) {
-  return `<div class="req" data-ev="${e.id}"><div class="evhead" data-act="toggle-event" data-id="${e.id}"><div><b>${esc(e.title)}</b><span class="sub">${esc(e.date)}　${esc(EVENT_TYPES[e.type] || e.type)}</span></div>
+  return `<div class="req" data-ev="${e.id}"><div class="evhead" data-act="toggle-event" data-id="${e.id}"><div><b>${esc(e.title)}</b><span class="sub">${esc(e.date)}　${esc(EVENT_TYPES[e.type] || e.type)}${e.hasPhoto ? "　🖼 有照片" : ""}</span></div>
       <div class="evbtns"><button class="btn sm" data-act="full-event" data-id="${e.id}">完全展開</button>
       <button class="btn sm" data-act="toggle-event" data-id="${e.id}" aria-expanded="${open}">${open ? "收合" : "展開"}</button></div></div>
     <div class="evbody" ${open ? "" : "hidden"}>
@@ -859,12 +872,38 @@ function openEventView(id) {
   const p = parseDays(e.desc);
   const sec = (name, text) => `<section class="day"><span class="dname">${name}</span>${text ? `<p>${esc(text)}</p>` : `<p class="blank">（空白）</p>`}</section>`;
   openDlg(e.title, `<div class="bigscroll"><span class="sub">${esc(e.date)}　${esc(EVENT_TYPES[e.type] || e.type)}</span>
+      ${e.hasPhoto ? `<div id="evphoto" class="evphoto"><span class="hint">照片讀取中…</span></div>` : ""}
       ${DAYS.map((d, i) => sec(d.name, p.days[i])).join("")}${sec(OTHER_NAME, p.other)}</div>
     <div class="bigfoot">
       <button class="btn primary" data-act="copy-event" data-id="${e.id}">複製</button>
       <button class="btn" data-act="edit-event" data-id="${e.id}">編輯</button>
       <button class="btn danger" data-act="del-event" data-id="${e.id}">刪除</button>
     </div>`, true);
+  if (e.hasPhoto) showPhoto($("#evphoto"), e.id);
+}
+
+/* ---- 活動照片（每個活動一張） ---- */
+async function showPhoto(box, id) {
+  let src = "";
+  try { src = await store.getPhoto(id); } catch (err) { console.error(err); }
+  if (!src.startsWith("data:image/")) { box.innerHTML = `<span class="hint">照片讀取失敗</span>`; return; }
+  box.innerHTML = `<img src="${esc(src)}" alt="活動照片" title="點一下放大／縮小">`;
+  box.firstChild.onclick = () => box.classList.toggle("zoom");
+}
+/* 縮小壓縮成 JPEG；資料庫一筆上限約 1MB，所以壓到 90 萬字元以內 */
+async function shrinkPhoto(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error("decode")); i.src = url; });
+    for (let max = 2000; max >= 500; max = Math.round(max * .8)) {
+      const k = Math.min(1, max / Math.max(img.width, img.height));
+      const c = document.createElement("canvas");
+      c.width = Math.max(1, Math.round(img.width * k)); c.height = Math.max(1, Math.round(img.height * k));
+      const ctx = c.getContext("2d"); ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, c.width, c.height); ctx.drawImage(img, 0, 0, c.width, c.height);
+      for (const q of [.85, .72]) { const out = c.toDataURL("image/jpeg", q); if (out.length <= 900000) return out; }
+    }
+    throw new Error("too big");
+  } finally { URL.revokeObjectURL(url); }
 }
 
 const growBox = t => { t.style.height = "auto"; t.style.height = t.scrollHeight + 2 + "px"; };
@@ -880,6 +919,10 @@ function openEventForm(groupId, eventId) {
       <label><span class="lbl">日期</span><input name="date" type="date" required value="${esc(e.date)}"></label>
       <label><span class="lbl">類型</span><select name="type">${Object.entries(EVENT_TYPES).map(([k, l]) => `<option value="${k}" ${k === e.type ? "selected" : ""}>${l}</option>`).join("")}</select></label>
     </div>
+    <div class="evpick"><span class="lbl">照片 <span class="opt">(選填，一張；也可以直接貼上截圖)</span></span>
+      <div id="evphoto" class="evphoto"></div>
+      <label class="btn sm" id="photopick"><span></span><input type="file" accept="image/*" hidden></label>
+      <button type="button" class="btn sm danger" id="photodel" hidden>移除照片</button></div>
     <span class="lbl">說明 <span class="opt">(選填；把 AI 的整段回答貼進任一格，會自動分到各天)</span></span>
     ${DAYS.map((d, i) => box(d.name, "day" + i, p.days[i])).join("")}${box(OTHER_NAME, "other", p.other)}
     </div>
@@ -889,7 +932,19 @@ function openEventForm(groupId, eventId) {
   areas.forEach(growBox);
   form.addEventListener("input", ev => { if (ev.target.tagName === "TEXTAREA") growBox(ev.target); });
   /* 貼上含兩天以上標題的整段文字：分到各格；格子裡原有的字保留，新的接在後面 */
+  /* 照片：photo 是 undefined 代表沒改過，"" 代表移除 */
+  let photo, busy = null;
+  const box2 = $("#evphoto"), del = $("#photodel"), file = form.querySelector('input[type="file"]');
+  const mark = has => { del.hidden = !has; $("#photopick span").textContent = has ? "換照片" : "加照片"; };
+  const preview = src => { box2.innerHTML = src ? `<img src="${esc(src)}" alt="活動照片">` : ""; mark(!!src); };
+  mark(!!e.hasPhoto);
+  if (e.hasPhoto) showPhoto(box2, e.id).then(() => { if (photo !== undefined) preview(photo); });
+  const pick = f => busy = shrinkPhoto(f).then(src => { photo = src; preview(src); }).catch(err => { console.error(err); toast("無法讀取這張圖片"); });
+  file.onchange = () => { if (file.files[0]) pick(file.files[0]); file.value = ""; };
+  del.onclick = () => { photo = ""; preview(""); };
   form.addEventListener("paste", ev => {
+    const img = [...ev.clipboardData.files].find(f => f.type.startsWith("image/"));
+    if (img && !ev.clipboardData.getData("text")) { ev.preventDefault(); pick(img); return; }
     if (ev.target.tagName !== "TEXTAREA") return;
     const q = parseDays(ev.clipboardData.getData("text"));
     if (q.found < 2) return;
@@ -900,10 +955,15 @@ function openEventForm(groupId, eventId) {
   form.onsubmit = async ev => {
     ev.preventDefault();
     const f = ev.target;
+    if (busy) await busy;
     const desc = composeDays(DAYS.map((d, i) => f.elements["day" + i].value), f.elements.other.value);
     const obj = { ...(editing || { id: uid(), groupId, createdAt: Date.now() }), title: f.elements.title.value.trim(), date: f.elements.date.value, type: f.elements.type.value, desc };
+    if (photo !== undefined) obj.hasPhoto = !!photo;
     closeDlg();
-    try { await store.put("events", obj); toast(editing ? "已儲存變更" : "已新增活動"); } catch (err) { console.error(err); toast("儲存失敗"); }
+    try {
+      if (photo !== undefined && (photo || editing?.hasPhoto)) await store.setPhoto(obj.id, photo);   // 先存照片，失敗就不會標成「有照片」
+      await store.put("events", obj); toast(editing ? "已儲存變更" : "已新增活動");
+    } catch (err) { console.error(err); toast("儲存失敗"); }
   };
 }
 
@@ -988,7 +1048,7 @@ async function delEvent(id) {
   const e = eventById(id); if (!e) return;
   const ok = await confirmBox(`刪除「${e.title}」？`, "這筆教學活動記錄會被永久刪除。", "刪除活動");
   if (!ok) return;
-  try { await store.remove("events", id); if ($("#dlg").open && $(`#dlg [data-act="del-event"][data-id="${id}"]`)) closeDlg(); toast("已刪除活動"); } catch (err) { console.error(err); toast("刪除失敗"); }
+  try { if (e.hasPhoto) await store.setPhoto(id, ""); await store.remove("events", id); if ($("#dlg").open && $(`#dlg [data-act="del-event"][data-id="${id}"]`)) closeDlg(); toast("已刪除活動"); } catch (err) { console.error(err); toast("刪除失敗"); }
 }
 
 function reqHTML(r) {

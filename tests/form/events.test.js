@@ -84,6 +84,28 @@ const AI = "星期一lunes\n學習\n\n---\n\n星期二martes\n跟讀\n\n---\n\n*
   const m = await pg.locator("#dlg").boundingBox(); ok(m.width === 390 && m.height === 800, "手機全螢幕");
   await pg.screenshot({ path: "/tmp/phone.png" });
   await pg.click('#dlg [data-act="close"]'); await pg.screenshot({ path: "/tmp/phone-group.png" });
+  // 活動照片：加、存、看、移除、刪除活動時一起刪
+  const photos = () => pg.evaluate(() => Object.values(JSON.parse(localStorage.getItem("subgroup-manager-v1")).photos || {}));
+  const png = Buffer.from((await pg.evaluate(() => { const c = document.createElement("canvas"); c.width = 3000; c.height = 2000; const x = c.getContext("2d"), d = x.createImageData(3000, 2000); for (let i = 0; i < d.data.length; i++) d.data[i] = Math.random() * 256; x.putImageData(d, 0, 0); return c.toDataURL(); })).split(",")[1], "base64");
+  await pg.setViewportSize({ width: 1920, height: 1000 }); await pg.click('.tab:has-text("Gimnasio Básico")');
+  const save = async () => { await pg.click('#eform .bigfoot .primary'); await pg.waitForSelector("#dlg", { state: "hidden" }); };
+  const openE1 = () => pg.click('[data-act="full-event"][data-id="e1"]');
+  await openE1(); await pg.click('#dlg [data-act="edit-event"]');
+  await pg.setInputFiles('#eform input[type=file]', { name: "a.png", mimeType: "image/png", buffer: png }); await pg.waitForSelector("#eform .evphoto img");
+  await save();
+  const ph = await photos(); ok(ph.length === 1 && ph[0].startsWith("data:image/jpeg") && ph[0].length <= 900000, "大圖壓縮後存檔 " + (ph[0] || "").length);
+  await openE1(); await pg.waitForSelector("#dlg .evphoto img"); ok(true, "打開活動看得到照片");
+  await pg.screenshot({ path: "/tmp/photo-view.png" });
+  await pg.click('#dlg [data-act="edit-event"]'); await pg.waitForSelector("#eform .evphoto img"); await save();
+  ok((await photos())[0] === ph[0], "沒改照片就保留原本的");
+  await openE1(); await pg.click('#dlg [data-act="edit-event"]'); await pg.click("#photodel"); await save();
+  ok((await photos()).length === 0, "移除照片");
+  await openE1(); await pg.click('#dlg [data-act="edit-event"]');
+  await pg.evaluate(async () => { const c = document.createElement("canvas"); c.width = c.height = 40; const blob = await new Promise(r => c.toBlob(r, "image/png")); await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]); });
+  await pg.focus('#eform [name=day0]'); await pg.keyboard.press("Control+V"); await pg.waitForSelector("#eform .evphoto img"); await save();
+  ok((await photos()).length === 1, "貼上截圖");
+  await openE1(); await pg.click('#dlg [data-act="del-event"]'); await pg.click("#confirm-ok"); await pg.waitForSelector("#dlg", { state: "hidden" });
+  ok((await photos()).length === 0 && await desc("e1") === undefined, "刪除活動時照片一起刪");
   ok(!errs.length, "沒有程式錯誤 " + errs.join(" | "));
   await b.close(); srv.close(); process.exit(fails ? 1 : 0);
 })();
