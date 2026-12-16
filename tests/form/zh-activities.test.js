@@ -19,10 +19,11 @@ const seed = { groups: [{ id: "g1", name: "Basico", prices: {}, createdAt: 1 }, 
   const ctx = await b.newContext({ viewport: { width: 1920, height: 1000 }, permissions: ["clipboard-read", "clipboard-write"] });
   const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", e => errs.push(e.message));
   await pg.addInitScript(d => { if (!localStorage.getItem("subgroup-manager-v1")) localStorage.setItem("subgroup-manager-v1", d); }, JSON.stringify(seed));
+  await pg.clock.setFixedTime(new Date("2026-12-17T10:00:00"));
   await pg.goto(url);
   const clip = () => pg.evaluate(() => navigator.clipboard.readText());
-  const card = () => pg.locator("#evbody").innerText();
-  const wait = t => pg.waitForFunction(t => document.querySelector("#evbody").innerText.includes(t), t);
+  const card = () => pg.locator("#evbody textarea").evaluateAll(l => l.map(t => t.value).join("\n"));
+  const wait = t => pg.waitForFunction(t => [...document.querySelectorAll("#evbody textarea")].map(x => x.value).join("\n").includes(t), t);
   for (const [g, name] of [["g1", "Basico"], ["g2", "VIP(繁中)"]]) {
     await pg.click(`.tab:has-text("${name}")`);
     ok(await pg.locator("#actsec").count() === 0, name + " 右欄已拿掉");
@@ -42,11 +43,11 @@ const seed = { groups: [{ id: "g1", name: "Basico", prices: {}, createdAt: 1 }, 
     ok((await card()).includes("现在几点几分") && (await card()).includes("當我們"), name + " 預設是原稿");
     await pg.click('#evsec [data-z="s"]'); await wait("当我们");
     ok(!(await card()).includes("當我們") && (await card()).includes("Xiàn zài jǐ diǎn?"), name + " 簡：全部簡體，拼音不動");
-    await pg.click('#evbody [data-act="copy-event"]');
+    await pg.click('#evbody .wt-cell[data-f="0"] [data-act="copy-cell"]');
     ok((await clip()).includes("当我们要说时间"), name + " 簡：複製到簡體");
     if (g === "g1") await pg.screenshot({ path: "/tmp/simp.png" });
     await pg.fill("#evq", "当我们");
-    ok(await pg.locator("#evbody .req").count() === 1, name + " 轉換後可用簡體搜尋");
+    ok(await pg.locator('#evbody .wt-hd[data-ev]').count() === 1, name + " 轉換後可用簡體搜尋");
     await pg.fill("#evq", "");
     await pg.click('#evsec [data-z="t"]'); await wait("現在幾點幾分");
     ok((await card()).includes("台灣 了解 頭髮 發現"), name + " 繁：台、了解、頭髮、發現正確");

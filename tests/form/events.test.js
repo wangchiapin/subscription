@@ -16,16 +16,17 @@ const AI = "星期一lunes\n學習\n\n---\n\n星期二martes\n跟讀\n\n---\n\n*
   const pg = await ctx.newPage(); const errs = []; pg.on("pageerror", e => errs.push(e.message));
   await pg.addInitScript(old => { if (!localStorage.getItem("subgroup-manager-v1")) localStorage.setItem("subgroup-manager-v1", JSON.stringify({ groups: [{ id: "g1", name: "Gimnasio Básico", prices: {}, createdAt: 1 }], members: [], requests: [], activities: [], settings: null,
     events: [{ id: "e1", groupId: "g1", title: "這杯茶喝起來很甜", date: "2026-11-30", type: "discussion", desc: old, createdAt: 2 }, { id: "e2", groupId: "g1", title: "示範", date: "2026-11-25", type: "other", desc: "只是示範", createdAt: 1 }] })); }, OLD);
+  await pg.clock.setFixedTime(new Date("2026-12-02T10:00:00"));   // 固定日期：e1 在本週、e2 在上週
   await pg.goto(url); await pg.click('.tab:has-text("Gimnasio Básico")');
   const desc = id => pg.evaluate(id => JSON.parse(localStorage.getItem("subgroup-manager-v1")).events.find(e => e.id === id)?.desc, id);
   const val = n => pg.inputValue(`#eform [name=${n}]`);
   const clip = () => pg.evaluate(() => navigator.clipboard.readText());
   await pg.click('[data-act="full-event"][data-id="e1"]');
-  ok(await pg.locator("#dlg .day").count() === 8, "完全展開有 7 天加備忘");
+  ok(await pg.locator("#dlg .wt-cell").count() === 9, "完全展開有 7 天加備忘");
   const box = await pg.locator("#dlg").boundingBox();
   ok(box.width >= 1530 && box.height >= 890, `視窗夠大 ${box.width}x${box.height}`);
-  ok((await pg.locator("#dlg .day").nth(1).innerText()).includes("跟读"), "舊內容分到星期二");
-  ok((await pg.locator("#dlg .day").nth(7).innerText()).includes("週四聽力題的答案"), "備忘內的週二週四不會被拆走");
+  ok((await pg.locator("#dlg .wt-cell").nth(2).innerText()).includes("跟读"), "舊內容分到星期二");
+  ok((await pg.locator("#dlg .wt-cell").nth(8).innerText()).includes("週四聽力題的答案"), "備忘內的週二週四不會被拆走");
   const f1 = await pg.locator("#dlg .bigfoot").boundingBox();
   await pg.locator("#dlg .bigscroll").evaluate(e => e.scrollTop = 9999);
   const f2 = await pg.locator("#dlg .bigfoot").boundingBox();
@@ -54,7 +55,7 @@ const AI = "星期一lunes\n學習\n\n---\n\n星期二martes\n跟讀\n\n---\n\n*
   await pg.fill('#eform [name=day5]', ""); await pg.focus('#eform [name=day5]'); await pg.evaluate(() => navigator.clipboard.writeText("週末愉快")); await pg.keyboard.press("Control+V");
   ok(await val("day5") === "週末愉快", "一般貼上不受影響");
   await pg.click('#eform .bigfoot .primary'); await pg.waitForSelector("#dlg", { state: "hidden" });
-  ok(await pg.locator(".gscroll [data-ev]").count() === 3, "新增活動成功");
+  ok(await pg.locator("#evbody .wt-hd[data-ev]").count() === 3, "新增活動成功");
   await pg.click('[data-act="full-event"][data-id="e2"]'); await pg.click('#dlg [data-act="del-event"]'); await pg.click("#confirm-ok"); await pg.waitForSelector("#dlg", { state: "hidden" });
   ok(await desc("e2") === undefined, "刪除後視窗關閉");
   await pg.click('[data-act="weekly-prompt"]');
@@ -97,10 +98,9 @@ const AI = "星期一lunes\n學習\n\n---\n\n星期二martes\n跟讀\n\n---\n\n*
   await edit(); ok(await pg.locator("#eform input[type=file]").count() === 8, "每一格都能加照片");
   await add(0, png); await add(2, png); await save();
   const ph = await photos(); ok(await keys() === "e1_0,e1_2" && ph.every(x => x.startsWith("data:image/jpeg") && x.length <= 900000), "兩天各存一張");
-  const card = '.gscroll [data-ev="e1"]';
-  if (await pg.locator(`${card} .evbody`).isHidden()) await pg.click(`${card} button[data-act="toggle-event"]`);
-  await pg.waitForSelector(`${card} .evphoto img >> nth=1`);
-  ok(await pg.locator(`${card} .evphoto img`).count() === 2 && await pg.locator(`${card} .evphoto img`).first().isVisible(), "清單展開就看得到照片");
+  const card = '#evbody .wt-cell[data-id="e1"] .evphoto img';
+  await pg.waitForSelector(`${card} >> nth=1`);
+  ok(await pg.locator(card).count() === 2 && await pg.locator(card).first().isVisible(), "表格裡直接看得到照片");
   await pg.screenshot({ path: "/tmp/card.png" });
   await openE1(); await pg.waitForSelector('#dlg .evphoto[data-slot="0"] img'); await pg.waitForSelector('#dlg .evphoto[data-slot="2"] img');
   ok(await pg.locator("#dlg .evphoto").count() === 2, "照片顯示在各自那一天");

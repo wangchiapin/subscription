@@ -75,7 +75,7 @@ hr{border:0;border-top:1px solid var(--line);margin:4px 0}
 
 /* 群組頁：左邊成員、右邊教學活動（窄螢幕時右欄掉到下面） */
 .gcols{display:grid;grid-template-columns:minmax(0,1fr) minmax(420px,41%);gap:22px;align-items:start;margin-top:14px}
-.gside{display:grid;gap:18px;position:sticky;top:64px}
+.gside{display:grid;grid-template-columns:minmax(0,1fr);min-width:0;gap:18px;position:sticky;top:64px}
 .gblock{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
 .ghead{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}
 .ghead h3{margin:0;font-size:16px}
@@ -100,7 +100,7 @@ hr{border:0;border-top:1px solid var(--line);margin:4px 0}
   .gcols{grid-template-columns:minmax(0,calc((100% - 334px) * .6226)) minmax(0,1fr)}
   .gscroll{max-height:calc(100vh - 190px)}
 }
-@media(max-width:1000px){.gcols{grid-template-columns:1fr}.gside{position:static}.gscroll{max-height:60vh}}
+@media(max-width:1000px){.gcols{grid-template-columns:minmax(0,1fr)}.gside{position:static}.gscroll{max-height:60vh}}
 
 /* 標題 */
 .head{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:12px}
@@ -221,6 +221,41 @@ dialog.big .dlg-body{flex:1;min-height:0;display:flex;flex-direction:column;padd
 .bigform .bigscroll .grid2,.bigform .bigscroll > label{margin-bottom:12px}
 @media(max-width:1000px){dialog.big{width:calc(100vw - 24px)}}
 @media(max-width:600px){dialog.big{margin:0;width:100%;max-width:100%;height:100dvh;max-height:100dvh;border-radius:0;border:0}}
+/* 教學活動表格：左邊列名，一欄一週 */
+.ghead{flex-wrap:wrap}
+.evsave{font-size:12px;color:var(--soft);white-space:nowrap}
+.wt-wrap{overflow:auto;max-height:calc(100vh - 190px);border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+.wt{display:grid;grid-template-columns:auto repeat(var(--n),minmax(var(--colw,230px),1fr));min-width:100%}
+.wt > *{border-top:1px solid var(--line);border-left:1px solid var(--line);min-width:0}
+.wt .wt-top{border-top:0}
+.wt .wt-lab{border-left:0;position:sticky;left:0;z-index:2;background:var(--bg,#F3F5F2);padding:9px 8px;font-size:13px;font-weight:700;width:74px}
+.wt .wt-lab small{display:block;font-weight:400;color:var(--soft);font-size:11px}
+.wt .wt-hd{position:sticky;top:0;z-index:1;background:var(--surface);display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:7px 8px}
+.wt .wt-hd b{flex:1;font-size:14px;white-space:nowrap}
+.wt .wt-hd.now{background:var(--jade-l);color:var(--jade-d)}
+.wt .wt-hd .btn.sm{background:#fff}
+.wt .wt-hd .btn.sm.danger{color:#B42318}
+.wt .wt-lab.wt-top{z-index:3}
+.wt-cell{position:relative;padding:4px}
+.wt-cell textarea{display:block;width:100%;min-height:44px;max-height:260px;resize:none;border:1px solid transparent;border-radius:8px;background:transparent;padding:6px 8px;font:inherit;font-size:14px;line-height:1.55;box-shadow:none}
+.wt-cell textarea:hover{border-color:var(--line)}
+.wt-cell textarea:focus{border-color:var(--jade);background:#fff;outline:none}
+.wt-cell textarea[readonly]{cursor:default}
+.wt-cell textarea[data-f="title"]{font-weight:700}
+.wt-cell p{margin:0;padding:6px 8px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6}
+.wt-tools{display:flex;justify-content:flex-end;gap:4px;min-height:26px;opacity:.45}
+.wt-cell:hover .wt-tools,.wt-cell:focus-within .wt-tools{opacity:1}
+.wt-tools button,.wt-tools label{border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--ink);font:inherit;font-size:12px;padding:2px 7px;cursor:pointer}
+.wt-cell .evphoto img{display:block;max-width:100%;max-height:140px;margin:4px 0;border:1px solid var(--line);border-radius:8px;cursor:pointer}
+.wt-cell .evphoto.zoom img{max-height:none}
+.wt-none{display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:10px;padding:28px 12px;color:var(--soft);font-size:14px;text-align:center}
+.wt.all{grid-template-columns:auto repeat(var(--n),var(--colw,340px));min-width:0}
+.wt.all .wt-hd{cursor:grab}
+.wt-wrap.dragging{cursor:grabbing;user-select:none}
+.allhead{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:4px 0 14px}
+.allhead h1{font-size:22px;font-weight:700;margin:0;flex:1}
+.allhead .evq{flex:0 1 240px}
+@media(hover:none){.wt-tools{opacity:1}}
 .zh{display:inline-flex;flex:none;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--surface)}
 .zh button{border:0;background:none;color:inherit;font:inherit;font-size:14px;min-width:36px;height:34px;padding:0 8px;cursor:pointer}
 .zh button + button{border-left:1px solid var(--line)}
@@ -474,7 +509,7 @@ async function makeFirestore() {
 /* =====================================================================
    4. 狀態與計算
    ===================================================================== */
-const state = { groups: [], members: [], requests: [], activities: [], events: [], reqFilter: "pending", settings: { rates: { ...DEFAULT_RATES } }, view: "overview", groupId: null, q: "", filter: "all", mode: "local", user: null, loginMsg: "", open: new Set(), evq: "", evOpened: new Set(), evClosed: new Set(), zh: null };
+const state = { groups: [], members: [], requests: [], activities: [], events: [], reqFilter: "pending", settings: { rates: { ...DEFAULT_RATES } }, view: "overview", groupId: null, q: "", filter: "all", mode: "local", user: null, loginMsg: "", open: new Set(), evq: "", evOpened: new Set(), evClosed: new Set(), zh: null, evAll: false };
 let store = local;
 
 const mergeSettings = s => ({ rates: { ...DEFAULT_RATES, ...((s && s.rates) || {}) } });
@@ -627,7 +662,26 @@ function showLogin(on) {
   $("#login-msg").textContent = state.loginMsg;
 }
 
-function render() { renderTop(); renderTabs(); renderMain(); }
+let lastSig = "", renderLater = 0;
+const renderSig = () => JSON.stringify([state.view, state.groupId, state.evAll, todayStr(), state.mode, state.user?.email, state.groups, state.members, state.requests, state.activities, state.settings, state.reqFilter,
+  state.events.map(({ title, desc, ...rest }) => rest)]);
+function render() {
+  const sig = renderSig(), table = $("#main .wt-wrap");
+  if (table && sig === lastSig) {   // 只有活動文字變了：就地更新沒在編輯的格子
+    for (const t of table.querySelectorAll(".wt-cell[data-id] textarea")) {
+      if (t === document.activeElement) continue;
+      const e = eventById(t.closest(".wt-cell").dataset.id); if (!e) continue;
+      const f = t.dataset.f === "title" ? "title" : Number(t.dataset.f), val = zh(fieldsOf(e)[f]);
+      if (t.value !== val) { t.value = val; growBox(t); }
+    }
+    return;
+  }
+  if (table && document.activeElement?.matches(".wt-cell textarea")) {   // 正在打字，等一下再重畫
+    clearTimeout(renderLater); renderLater = setTimeout(render, 500); return;
+  }
+  lastSig = sig;
+  renderTop(); renderTabs(); renderMain();
+}
 
 function renderTop() {
   const fb = state.mode === "firebase";
@@ -727,7 +781,17 @@ function viewOverview() {
   $("#main").innerHTML = html;
 }
 
+function viewAllEvents(g) {
+  $("#main").innerHTML = `<div class="allhead"><button class="btn" data-act="go-group" data-id="${g.id}">← 回群組</button>
+      <h1>${esc(g.name)}・全部活動</h1><span class="evsave" id="evsave"></span>${zhBtn()}
+      <input id="evq" class="evq" type="search" placeholder="搜尋活動關鍵字" value="${esc(state.evq)}" aria-label="搜尋教學活動">
+      <button class="btn primary" data-act="new-event">新增活動</button></div>
+    <div id="evbody"></div>`;
+  renderEvents(g.id);
+}
+
 function viewGroup(g) {
+  if (state.evAll) return viewAllEvents(g);
   const cs = groupCurs(g), pc = primaryCur(g);
   const fees = Object.entries(PLANS).filter(([k]) => cs.some(c => priceOf(g, k, c) > 0)).map(([k, p]) => {
     const parts = cs.filter(c => priceOf(g, k, c) > 0).map(c => promoOf(g, k, c)
@@ -750,7 +814,7 @@ function viewGroup(g) {
     <div class="gcols">
       <div id="gbody"></div>
       <aside class="gside">
-        <section class="gblock" id="evsec"><div class="ghead"><h3>教學活動</h3><div class="hr">${zhBtn()}<input id="evq" class="evq" type="search" placeholder="搜尋活動關鍵字" value="${esc(state.evq)}" aria-label="搜尋教學活動"><button class="btn primary sm" data-act="new-event">新增活動</button></div></div><div id="evbody" class="gscroll"></div></section>
+        <section class="gblock" id="evsec"><div class="ghead"><h3>教學活動</h3><span class="evsave" id="evsave"></span><div class="hr">${zhBtn()}<input id="evq" class="evq" type="search" placeholder="搜尋活動關鍵字" value="${esc(state.evq)}" aria-label="搜尋教學活動"><button class="btn sm" data-act="all-events">全部活動</button><button class="btn primary sm" data-act="new-event">新增活動</button></div></div><div id="evbody"></div></section>
       </aside>
     </div>`;
   viewGroupMembers(g);
@@ -793,34 +857,159 @@ function loadZh() {   // 兩個檔案都會佔用 window.OpenCC，所以要一�
 }
 const zh = x => x && state.zh ? zhConv[state.zh](x) : x;
 const zhBtn = () => `<span class="zh" role="group" aria-label="繁簡轉換">${[["t", "繁"], ["s", "簡"]].map(([k, l]) => `<button type="button" data-act="zh" data-z="${k}" aria-pressed="${state.zh === k}">${l}</button>`).join("")}</span>`;
-/* 教學活動清單：最新一筆預設展開，其餘收合；有搜尋關鍵字時，符合的活動全部展開 */
-const evIsOpen = (e, latestId) => state.evq.trim() ? true : state.evOpened.has(e.id) || (e.id === latestId && !state.evClosed.has(e.id));
-function renderEvents(gid) {
-  const all = eventsOf(gid), kw = state.evq.trim().toLowerCase();
-  const evs = kw ? all.filter(e => { const raw = [e.title, e.desc, e.date].join("\n"); return [raw, zh(raw)].some(t => t.toLowerCase().includes(kw)); }) : all;
-  const latestId = all[0] && all[0].id;
-  $("#evbody").innerHTML = !all.length ? `<div class="empty">這個群組還沒有教學活動記錄。<br><button class="btn primary" data-act="new-event">新增第一筆活動</button></div>`
-    : evs.length ? evs.map(e => eventCard(e, evIsOpen(e, latestId))).join("")
-    : `<div class="empty">找不到包含「${esc(state.evq.trim())}」的教學活動。</div>`;
-  loadCardPhotos();
+/* ---- 教學活動表格：群組頁固定上週＋本週；全部活動頁由舊到新、左右捲動 ---- */
+const mondayOf = d => { const x = new Date(d + "T12:00"); x.setDate(x.getDate() - (x.getDay() + 6) % 7); return todayStrOf(x); };
+const FIELDS = ["title", 0, 1, 2, 3, 4, 5, 6, 7];   // 7 = OTHER_SLOT（備註）
+const fieldLabel = f => f === "title" ? "主題" : f === OTHER_SLOT ? "備註" : `${zh("星期" + DAYS[f].zh)}<small>${DAYS[f].es}</small>`;
+const drafts = new Map();   // 活動 id → { 欄位: 還沒存進去的文字 }
+function fieldsOf(e) {
+  const p = parseDays(e.desc), v = { title: e.title || "", [OTHER_SLOT]: p.other };
+  p.days.forEach((t, i) => v[i] = t);
+  return Object.assign(v, drafts.get(e.id));
 }
-/* 只讀「展開中」活動的照片 */
+const shortDate = d => { const [y, m, n] = String(d).split("-"); return `${y === todayStr().slice(0, 4) ? "" : y + "/"}${+m}/${+n}`; };
+function cellHtml(e, f, v, readonly) {
+  const text = v[f], photo = f !== "title" && photoSlots(e).includes(f);
+  const pic = photo ? `<div class="evphoto" data-slot="${f}" data-pid="${photoId(e.id, f)}" data-ver="${e.photoAt || 0}"><span class="hint">照片讀取中…</span></div>` : "";
+  if (readonly) return `<div class="wt-cell"><p>${esc(zh(text))}</p>${pic}</div>`;
+  return `<div class="wt-cell" data-id="${e.id}" data-f="${f}"><textarea data-f="${f}" rows="1" ${f === "title" ? 'maxlength="80"' : ""} ${state.zh ? "readonly" : ""} aria-label="${f === "title" ? "主題" : f === OTHER_SLOT ? "備註" : "星期" + DAYS[f].zh}">${esc(zh(text))}</textarea>${pic}
+    ${f === "title" ? "" : `<div class="wt-tools"><button type="button" data-act="copy-cell">複製</button><label><span>${photo ? "換照片" : "照片"}</span><input type="file" accept="image/*" hidden></label>${photo ? `<button type="button" data-act="del-cell-photo">移除照片</button>` : ""}</div>`}</div>`;
+}
+function tableHtml(cols, mode) {
+  const now = mondayOf(todayStr());
+  const vals = cols.map(c => c.e && fieldsOf(c.e));
+  let h = `<div class="wt-lab wt-top"></div>` + cols.map(c => {
+    if (!c.e) return `<div class="wt-hd wt-top ${c.week === now ? "now" : ""}" data-week="${c.week}"><b>${shortDate(c.week)}${c.week === now ? "（本週）" : ""}</b></div>`;
+    const wk = mondayOf(c.e.date), id = c.e.id;
+    const btns = mode === "view" ? "" : `<button class="btn sm" data-act="full-event" data-id="${id}">展開</button>` + (mode === "all" ? `<button class="btn sm" data-act="edit-event" data-id="${id}">編輯</button><button class="btn sm danger" data-act="del-event" data-id="${id}">刪除</button>` : "");
+    return `<div class="wt-hd wt-top ${wk === now ? "now" : ""}" data-ev="${id}" data-week="${wk}"><b>${shortDate(c.e.date)}${wk === now ? "（本週）" : ""}</b>${btns}</div>`;
+  }).join("");
+  FIELDS.forEach((f, r) => {
+    h += `<div class="wt-lab">${fieldLabel(f)}</div>` + cols.map((c, i) => c.e ? cellHtml(c.e, f, vals[i], mode === "view")
+      : r === 0 ? `<div class="wt-none" style="grid-row:span ${FIELDS.length}">這一週還沒有活動<button class="btn primary sm" data-act="new-event" data-date="${c.week === now ? todayStr() : c.week}">新增活動</button></div>` : "").join("");
+  });
+  return `<div class="wt ${mode === "all" ? "all" : ""}" style="--n:${cols.length}">${h}</div>`;
+}
+function eventCols(gid) {
+  const all = eventsOf(gid).reverse(), kw = state.evq.trim().toLowerCase();   // 舊 → 新
+  if (kw) return all.filter(e => { const v = fieldsOf(e), raw = [e.title, e.desc, e.date, ...Object.values(v)].join("\n"); return [raw, zh(raw)].some(t => t.toLowerCase().includes(kw)); }).map(e => ({ e }));
+  const now = mondayOf(todayStr()), prev = mondayOf(addDays(now, -1));
+  const inWeek = w => { const l = all.filter(e => mondayOf(e.date) === w).map(e => ({ e })); return l.length ? l : [{ week: w }]; };
+  if (!state.evAll) return [...inWeek(prev), ...inWeek(now)];
+  const cols = all.map(e => ({ e }));
+  if (!all.some(e => mondayOf(e.date) === now)) cols.splice(all.filter(e => e.date < now).length, 0, { week: now });
+  return cols;
+}
+function renderEvents(gid) {
+  const old = $("#evbody .wt-wrap"), keep = old && { x: old.scrollLeft, y: old.scrollTop, k: old.dataset.k };
+  const cols = eventCols(gid), kw = state.evq.trim(), k = [gid, state.evAll, kw].join("|");
+  $("#evbody").innerHTML = !cols.length ? `<div class="empty">找不到包含「${esc(kw)}」的教學活動。</div>`
+    : `<div class="wt-wrap" data-k="${esc(k)}">${tableHtml(cols, state.evAll ? "all" : "home")}</div>`;
+  const wrap = $("#evbody .wt-wrap"); if (!wrap) return;
+  if (state.evAll && !kw) {   // 欄寬剛好讓「到本週為止」的欄位填滿畫面，未來的週就會在畫面右邊外面
+    const hds = [...wrap.querySelectorAll(".wt-hd")], n = hds.map(h => h.dataset.week).lastIndexOf(mondayOf(todayStr())) + 1;
+    const room = wrap.clientWidth - wrap.querySelector(".wt-lab").offsetWidth, k = Math.min(n, Math.max(1, Math.floor(room / 300)));
+    wrap.firstElementChild.style.setProperty("--colw", Math.max(260, room / k) + "px");
+  }
+  wrap.querySelectorAll("textarea").forEach(growBox);
+  loadCardPhotos();
+  if (keep && keep.k === k) { wrap.scrollLeft = keep.x; wrap.scrollTop = keep.y; }
+  else if (state.evAll && !kw) {   // 剛點進全部活動：本週那一欄貼齊最右邊，未來的要往右拉
+    const cur = [...wrap.querySelectorAll(`.wt-hd[data-week="${mondayOf(todayStr())}"]`)].pop();
+    if (cur) wrap.scrollLeft = cur.getBoundingClientRect().right - wrap.getBoundingClientRect().left - wrap.clientWidth;
+  }
+}
 function loadCardPhotos() {
-  document.querySelectorAll("#evbody .evbody:not([hidden]) .evphoto[data-pid]").forEach(box => {
+  document.querySelectorAll(".wt .evphoto[data-pid]").forEach(box => {
     const id = box.dataset.pid; box.removeAttribute("data-pid");
     showPhoto(box, id, box.dataset.ver);
   });
 }
-/* 清單裡的內容；有照片時分天排，照片放在那一天的文字下面 */
-function cardText(e) {
-  const slots = photoSlots(e);
-  if (!slots.length) return e.desc ? `<p style="margin:8px 0 0">${esc(zh(e.desc)).replace(/\n/g, "<br>")}</p>` : "";
-  const p = parseDays(e.desc), byDay = p.found || slots.some(i => i !== OTHER_SLOT);
-  return [...p.days, p.other].map((text, i) => {
-    if (!text && !slots.includes(i)) return "";
-    return `<section class="day">${byDay ? `<span class="dname">${zh(i === OTHER_SLOT ? OTHER_NAME : DAYS[i].name)}</span>` : ""}${text ? `<p>${esc(zh(text))}</p>` : ""}${slots.includes(i) ? `<div class="evphoto" data-pid="${photoId(e.id, i)}" data-ver="${e.photoAt || 0}"><span class="hint">照片讀取中…</span></div>` : ""}</section>`;
-  }).join("");
+
+/* ---- 格子自動儲存 ---- */
+let saveTimer = 0, saveChain = Promise.resolve();
+const saveMsg = t => { const el = $("#evsave"); if (el) el.textContent = t; };
+function flushDrafts() {
+  clearTimeout(saveTimer);
+  return saveChain = saveChain.then(async () => {
+    for (const [id, d] of [...drafts]) {
+      const e = eventById(id);
+      if (!e) { drafts.delete(id); continue; }
+      const sent = { ...d }, v = fieldsOf(e);
+      const obj = { ...e, title: v.title.trim() || e.title };
+      if (Object.keys(sent).some(k => k !== "title")) obj.desc = composeDays(DAYS.map((x, i) => v[i]), v[OTHER_SLOT]);
+      try {
+        const p = store.put("events", obj);
+        Object.assign(e, obj);
+        await p;
+        for (const k in sent) if (d[k] === sent[k]) delete d[k];
+        if (!Object.keys(d).length) drafts.delete(id);
+        saveMsg("已儲存");
+      } catch (err) { console.error(err); saveMsg("儲存失敗"); toast("儲存失敗，請檢查網路"); }
+    }
+  });
 }
+function setDraft(id, f, text) {
+  if (!drafts.has(id)) drafts.set(id, {});
+  drafts.get(id)[f] = text;
+  saveMsg("儲存中…");
+  clearTimeout(saveTimer); saveTimer = setTimeout(flushDrafts, 800);
+}
+async function setCellPhoto(id, f, file) {
+  let src = "";
+  if (file) { try { src = await shrinkPhoto(file); } catch (err) { console.error(err); toast("無法讀取這張圖片"); return; } }
+  await flushDrafts();
+  const e = eventById(id); if (!e) return;
+  const rest = photoSlots(e).filter(i => i !== f);
+  const obj = { ...e, photos: (src ? [...rest, f] : rest).sort(), photoAt: Date.now() };
+  delete obj.hasPhoto;
+  try {
+    if (src) await store.setPhoto(photoId(id, f), src);
+    await store.put("events", obj);
+    if (!src) await store.setPhoto(photoId(id, f), "");
+    toast(src ? "照片已儲存" : "照片已移除");
+  } catch (err) { console.error(err); toast("儲存失敗"); }
+}
+document.addEventListener("input", ev => {
+  const t = ev.target, c = t.closest(".wt-cell[data-id]");
+  if (!c || t.tagName !== "TEXTAREA" || state.zh) return;
+  growBox(t);
+  if (t.dataset.f === "title" && !t.value.trim()) return;   // 主題不存成空白
+  setDraft(c.dataset.id, t.dataset.f, t.value);
+});
+document.addEventListener("focusout", ev => { if (ev.target.closest(".wt-cell[data-id]") && drafts.size) flushDrafts(); });
+addEventListener("beforeunload", ev => { if (drafts.size) { flushDrafts(); ev.preventDefault(); } });
+document.addEventListener("click", ev => { if (state.zh && ev.target.matches(".wt-cell textarea")) toast("現在是轉換後的畫面，再點一次亮著的「繁」或「簡」回到原稿就能編輯"); });
+document.addEventListener("change", ev => {
+  const c = ev.target.closest(".wt-cell[data-id]");
+  if (c && ev.target.type === "file" && ev.target.files[0]) setCellPhoto(c.dataset.id, Number(c.dataset.f), ev.target.files[0]);
+});
+document.addEventListener("paste", async ev => {
+  const t = ev.target, c = t.closest && t.closest(".wt-cell[data-id]");
+  if (!c || t.tagName !== "TEXTAREA" || state.zh || t.dataset.f === "title") return;
+  const img = [...ev.clipboardData.files].find(f => f.type.startsWith("image/")), text = ev.clipboardData.getData("text");
+  if (img && !text) { ev.preventDefault(); setCellPhoto(c.dataset.id, Number(t.dataset.f), img); return; }
+  const q = parseDays(text);
+  if (q.found < 2) return;
+  ev.preventDefault();
+  const id = c.dataset.id, e = eventById(id); if (!e) return;
+  const next = [...q.days, q.other], cur = fieldsOf(e);
+  const idx = next.map((x, i) => x ? i : -1).filter(i => i >= 0), busy = idx.filter(i => cur[i].trim());
+  if (busy.length && !(await confirmBox("要取代原本的內容嗎？", `這幾格已經有字：${busy.map(i => i === OTHER_SLOT ? "備註" : "星期" + DAYS[i].zh).join("、")}。按「取代」會換成剛剛貼上的內容，按「取消」就什麼都不動。`, "取代"))) return;
+  idx.forEach(i => setDraft(id, i, next[i]));
+  await flushDrafts();
+  renderEvents(state.groupId);
+  toast("已自動分到各天");
+});
+/* 全部活動：按住日期列或空白處可以左右拖曳 */
+document.addEventListener("pointerdown", ev => {
+  const wrap = ev.target.closest("#evbody .wt-wrap");
+  if (!wrap || !state.evAll || ev.pointerType !== "mouse" || ev.button || ev.target.closest("textarea,button,label,img") || !ev.target.closest(".wt-hd,.wt-lab,.wt-none")) return;
+  const x0 = ev.clientX, s0 = wrap.scrollLeft;
+  const move = e => { wrap.scrollLeft = s0 - (e.clientX - x0); wrap.classList.add("dragging"); };
+  const up = () => { removeEventListener("pointermove", move); removeEventListener("pointerup", up); wrap.classList.remove("dragging"); };
+  addEventListener("pointermove", move); addEventListener("pointerup", up);
+});
 
 function actRow(a) {
   const m = ACT_META[a.type] || { label: a.type, cls: "b-ok" };
@@ -903,17 +1092,13 @@ function composeDays(days, other) {
 
 function openEventView(id) {
   const e = eventById(id); if (!e) return;
-  const p = parseDays(e.desc);
-  const slots = photoSlots(e);
-  const sec = (name, text, i) => `<section class="day"><span class="dname">${zh(name)}</span>${text ? `<p>${esc(zh(text))}</p>` : slots.includes(i) ? "" : `<p class="blank">（空白）</p>`}${slots.includes(i) ? `<div class="evphoto" data-slot="${i}"><span class="hint">照片讀取中…</span></div>` : ""}</section>`;
-  openDlg(zh(e.title), `<div class="bigscroll" data-view="${e.id}"><span class="sub">${esc(e.date)}　${esc(EVENT_TYPES[e.type] || e.type)}</span>
-      ${DAYS.map((d, i) => sec(d.name, p.days[i], i)).join("")}${sec(OTHER_NAME, p.other, OTHER_SLOT)}</div>
+  openDlg(zh(e.title), `<div class="bigscroll" data-view="${e.id}">${tableHtml([{ e }], "view")}</div>
     <div class="bigfoot">${zhBtn()}
       <button class="btn primary" data-act="copy-event" data-id="${e.id}">複製</button>
       <button class="btn" data-act="edit-event" data-id="${e.id}">編輯</button>
       <button class="btn danger" data-act="del-event" data-id="${e.id}">刪除</button>
     </div>`, true);
-  slots.forEach(i => showPhoto($(`#dlg .evphoto[data-slot="${i}"]`), photoId(e.id, i), e.photoAt || 0));
+  loadCardPhotos();
 }
 
 /* ---- 活動照片：每一天一張，「老師備忘／其他」也可以放一張 ---- */
@@ -949,9 +1134,9 @@ async function shrinkPhoto(file) {
 
 const growBox = t => { t.style.height = "auto"; t.style.height = t.scrollHeight + 2 + "px"; };
 
-function openEventForm(groupId, eventId) {
+function openEventForm(groupId, eventId, date) {
   const editing = eventId ? eventById(eventId) : null;
-  const e = editing || { title: "", date: todayStr(), type: "checkin", desc: "" };
+  const e = editing || { title: "", date: date || todayStr(), type: "checkin", desc: "" };
   const p = parseDays(e.desc);
   const box = (name, key, text, i) => `<div class="day" data-slot="${i}"><label><span class="dname">${name}</span><textarea name="${key}" rows="2">${esc(text)}</textarea></label>
       <div class="evphoto"></div>
@@ -1071,12 +1256,12 @@ function buildWeeklyPrompt({ topic, grammar, prev }) {
 }
 
 function openWeeklyPrompt(groupId) {
-  const last = eventsOf(groupId)[0];
+  const last = eventsOf(groupId).find(e => mondayOf(e.date) <= mondayOf(todayStr()));   // 先建好的未來週次不算
   const prevText = last ? [last.title, last.desc].filter(Boolean).join("\n") : "";
   openDlg("每週練習提示詞", `<form id="wform" class="form" autocomplete="off">
     <label><span class="lbl">主題 <span class="opt">(必填)</span></span><input name="topic" maxlength="60" placeholder="例如：這杯茶喝起來很甜／色／香"></label>
     <label><span class="lbl">主要文法 <span class="opt">(選填，不填就讓 AI 挑)</span></span><input name="grammar" maxlength="60" placeholder="例如：V起來"></label>
-    ${last ? `<label class="chk"><input type="checkbox" name="prev" checked> 帶入上一週的教學活動「${esc(last.title)}」（${esc(last.date)}）</label>` : ""}
+    ${last ? `<label class="chk"><input type="checkbox" name="prev" checked> 帶入${mondayOf(last.date) === mondayOf(todayStr()) ? "本週" : "上一次"}的教學活動「${esc(last.title)}」（${esc(last.date)}）</label>` : ""}
     <label><span class="lbl">提示詞（貼到 AI 使用）</span><textarea name="out" rows="14" readonly style="font-size:13px;line-height:1.5"></textarea></label>
     <div class="foot"><button type="button" class="btn" data-act="close">關閉</button><button type="button" class="btn primary" id="wcopy">複製提示詞</button></div>
   </form>`);
@@ -1671,12 +1856,13 @@ const actions = {
     if (!(await confirmBox("刪除這筆申請記錄？", "只會刪除申請本身，不影響已加入的成員。", "刪除"))) return;
     try { await store.remove("requests", id); toast("已刪除"); } catch (e) { console.error(e); toast("刪除失敗"); }
   },
-  "go-group": id => { state.view = "group"; state.groupId = id; state.q = ""; state.evq = ""; state.evOpened.clear(); state.evClosed.clear(); state.filter = "all"; render(); window.scrollTo(0, 0); },
-  "go-events": id => { state.view = "group"; state.groupId = id; state.q = ""; state.evq = ""; state.evOpened.clear(); state.evClosed.clear(); state.filter = "all"; render(); window.scrollTo(0, 0); },
+  "go-group": id => { flushDrafts(); state.evAll = false; state.view = "group"; state.groupId = id; state.q = ""; state.evq = ""; state.evOpened.clear(); state.evClosed.clear(); state.filter = "all"; render(); window.scrollTo(0, 0); },
+  "go-events": id => { flushDrafts(); state.evAll = false; state.view = "group"; state.groupId = id; state.q = ""; state.evq = ""; state.evOpened.clear(); state.evClosed.clear(); state.filter = "all"; render(); window.scrollTo(0, 0); },
   "activities": () => openDlg("訂閱動態", `<div id="actlist">${actListHtml(state.groupId)}</div>`),
   "zh": async (id, el) => {
     const k = el.dataset.z;
     try { await loadZh(); } catch (err) { console.error(err); toast("轉換工具載入失敗，請再試一次"); return; }
+    await flushDrafts();
     state.zh = state.zh === k ? null : k;
     document.querySelectorAll('.zh button').forEach(b => b.setAttribute("aria-pressed", state.zh === b.dataset.z));
     if (state.view === "group") renderEvents(state.groupId);
@@ -1698,7 +1884,13 @@ const actions = {
   "edit-group": () => openGroupForm(state.groupId),
   "weekly-prompt": () => openWeeklyPrompt(state.groupId),
   "del-group": delGroup,
-  "new-event": () => openEventForm(state.groupId),
+  "new-event": (id, el) => openEventForm(state.groupId, null, el.dataset.date),
+  "all-events": async () => { await flushDrafts(); state.evAll = true; state.evq = ""; render(); window.scrollTo(0, 0); },
+  "copy-cell": (id, el) => copyText(el.closest(".wt-cell").querySelector("textarea").value),
+  "del-cell-photo": async (id, el) => {
+    const c = el.closest(".wt-cell");
+    if (await confirmBox("移除這張照片？", "照片會被永久刪除。", "移除照片")) setCellPhoto(c.dataset.id, Number(c.dataset.f), null);
+  },
   "toggle-event": id => {
     const card = document.querySelector(`[data-ev="${id}"]`); if (!card) return;
     const body = card.querySelector(".evbody"), open = body.hidden;   // hidden 代表目前收合，這次要展開
