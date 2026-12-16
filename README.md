@@ -70,4 +70,4 @@
 - **狀態**：班級 `draft / open / confirmed / full / closed`（學員看得到 open、confirmed、full）；報名 `pending / paid / waitlist / refund_pending / refunded / cancelled`，其中 `pending`、`paid` 佔名額。優惠價在台灣日期 ≤ 截止日且低於原價時生效。
 - **通知**：後台只產生訊息草稿（WhatsApp / Email / 複製），不會自動寄給學員；Apps Script 會自動寄的只有：報名當下一封給你、一封確認信給學員；學員請假時一封給你；開課前提醒給學員。
 - **測試**：`tests/class/`，`gs.test.js`（後端，假 Firestore，含折扣碼、請假、續報、開課前提醒）、`public.test.js`（報名頁＋個人頁，需要 playwright 與 Chrome）、`admin-demo.test.js`（後台示範模式）。
-- 繁轉簡使用 `class/admin/opencc-t2cn.js`（opencc-js，MIT，授權檔在同資料夾）。
+- 繁轉簡使用 `class/admin/opencc-t2cn.js`、簡轉繁使用 `form/opencc-cn2t.js`（opencc-js，MIT，授權檔在 `class/admin/`）。

@@ -73,13 +73,13 @@ label{display:block}
 .foot{display:flex;justify-content:flex-end;gap:10px;padding-top:6px}
 hr{border:0;border-top:1px solid var(--line);margin:4px 0}
 
-/* 群組頁：左邊成員、右邊訂閱動態與教學活動（窄螢幕時右欄掉到下面） */
+/* 群組頁：左邊成員、右邊教學活動（窄螢幕時右欄掉到下面） */
 .gcols{display:grid;grid-template-columns:minmax(0,1fr) minmax(420px,41%);gap:22px;align-items:start;margin-top:14px}
 .gside{display:grid;gap:18px;position:sticky;top:64px}
 .gblock{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
 .ghead{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:8px}
 .ghead h3{margin:0;font-size:16px}
-.gscroll{max-height:calc(50vh - 110px);min-height:120px;overflow:auto;display:grid;gap:10px;align-content:start}
+.gscroll{max-height:calc(100vh - 190px);min-height:120px;overflow:auto;display:grid;gap:10px;align-content:start}
 .gscroll .req{margin:0}
 .evhead{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;cursor:pointer}
 .evq{flex:1;min-width:0;max-width:240px;height:36px;padding:0 10px;font-size:14px}
@@ -95,13 +95,9 @@ hr{border:0;border-top:1px solid var(--line);margin:4px 0}
   #gbody .c-ex b,#gbody .c-pl{white-space:nowrap}
   #gbody .badge{min-width:0;padding:4px 10px}
 }
-/* 寬螢幕（約 1480 以上）：成員 | 教學活動 | 訂閱動態 三欄，兩側欄各自用整個畫面高度 */
+/* 寬螢幕（約 1480 以上）：成員 | 教學活動 兩欄 */
 @media(min-width:1480px){
-  .gcols{grid-template-columns:minmax(0,1.65fr) minmax(360px,1fr) 290px}
-  .gside{display:contents}
-  #evsec{grid-column:2;grid-row:1}
-  #actsec{grid-column:3;grid-row:1}
-  #evsec,#actsec{position:sticky;top:64px}
+  .gcols{grid-template-columns:minmax(0,calc((100% - 334px) * .6226)) minmax(0,1fr)}
   .gscroll{max-height:calc(100vh - 190px)}
 }
 @media(max-width:1000px){.gcols{grid-template-columns:1fr}.gside{position:static}.gscroll{max-height:60vh}}
@@ -225,6 +221,10 @@ dialog.big .dlg-body{flex:1;min-height:0;display:flex;flex-direction:column;padd
 .bigform .bigscroll .grid2,.bigform .bigscroll > label{margin-bottom:12px}
 @media(max-width:1000px){dialog.big{width:calc(100vw - 24px)}}
 @media(max-width:600px){dialog.big{margin:0;width:100%;max-width:100%;height:100dvh;max-height:100dvh;border-radius:0;border:0}}
+.zh{display:inline-flex;flex:none;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--surface)}
+.zh button{border:0;background:none;color:inherit;font:inherit;font-size:14px;min-width:36px;height:34px;padding:0 8px;cursor:pointer}
+.zh button + button{border-left:1px solid var(--line)}
+.zh button[aria-pressed="true"]{background:var(--jade);color:#fff;font-weight:700}
 .evbtns{display:flex;gap:6px;flex:none}
 .evphoto img{display:block;max-width:100%;max-height:320px;border:1px solid var(--line);border-radius:8px;margin-bottom:10px;cursor:pointer}
 .evphoto.zoom img{max-height:none}
@@ -474,7 +474,7 @@ async function makeFirestore() {
 /* =====================================================================
    4. 狀態與計算
    ===================================================================== */
-const state = { groups: [], members: [], requests: [], activities: [], events: [], reqFilter: "pending", settings: { rates: { ...DEFAULT_RATES } }, view: "overview", groupId: null, q: "", filter: "all", mode: "local", user: null, loginMsg: "", open: new Set(), evq: "", evOpened: new Set(), evClosed: new Set() };
+const state = { groups: [], members: [], requests: [], activities: [], events: [], reqFilter: "pending", settings: { rates: { ...DEFAULT_RATES } }, view: "overview", groupId: null, q: "", filter: "all", mode: "local", user: null, loginMsg: "", open: new Set(), evq: "", evOpened: new Set(), evClosed: new Set(), zh: null };
 let store = local;
 
 const mergeSettings = s => ({ rates: { ...DEFAULT_RATES, ...((s && s.rates) || {}) } });
@@ -741,6 +741,7 @@ function viewGroup(g) {
   const statSel = `<select id="gstatus" class="pubsel ${GSTAT[gs].cls}" aria-label="報名狀態">${Object.entries(GSTAT).map(([k, v]) => `<option value="${k}" ${gs === k ? "selected" : ""}>${v.tag}</option>`).join("")}</select>`;
   $("#main").innerHTML = `<div class="head"><div><h1>${esc(g.name)}${statSel}</h1>${g.note ? `<p class="note">${esc(g.note)}</p>` : ""}</div>
       <div class="btns"><button class="btn primary" data-act="new-member">新增成員</button>
+      <button class="btn" data-act="activities">訂閱動態</button>
       <button class="btn" data-act="edit-group">編輯群組</button>
       ${isVipG(g) ? "" : `<button class="btn" data-act="weekly-prompt">每週練習提示詞</button>`}
       <button class="btn danger" data-act="del-group">刪除群組</button></div></div>
@@ -749,8 +750,7 @@ function viewGroup(g) {
     <div class="gcols">
       <div id="gbody"></div>
       <aside class="gside">
-        <section class="gblock" id="actsec"><div class="ghead"><h3>訂閱動態</h3></div><div id="actbody" class="gscroll"></div></section>
-        <section class="gblock" id="evsec"><div class="ghead"><h3>教學活動</h3><div class="hr"><input id="evq" class="evq" type="search" placeholder="搜尋活動關鍵字" value="${esc(state.evq)}" aria-label="搜尋教學活動"><button class="btn primary sm" data-act="new-event">新增活動</button></div></div><div id="evbody" class="gscroll"></div></section>
+        <section class="gblock" id="evsec"><div class="ghead"><h3>教學活動</h3><div class="hr">${zhBtn()}<input id="evq" class="evq" type="search" placeholder="搜尋活動關鍵字" value="${esc(state.evq)}" aria-label="搜尋教學活動"><button class="btn primary sm" data-act="new-event">新增活動</button></div></div><div id="evbody" class="gscroll"></div></section>
       </aside>
     </div>`;
   viewGroupMembers(g);
@@ -768,30 +768,36 @@ function viewGroupMembers(g) {
   renderList();
 }
 
-/* 右側欄：訂閱動態（上）與教學活動（下） */
+/* 右側欄：教學活動 */
 function renderSide(g) {
-  const acts = activitiesOf(g.id);
-  $("#actbody").innerHTML = acts.length ? `<div class="list">${acts.map(actRow).join("")}</div>`
-    : `<div class="empty">還沒有訂閱動態。成員的加入、續訂、封存等操作會自動記錄在這裡。</div>`;
   renderEvents(g.id);
-  fitActBody();
+  if ($("#dlg").open && $("#actlist")) $("#actlist").innerHTML = actListHtml(g.id);   // 訂閱動態視窗開著時跟著更新
 }
-/* 訂閱動態固定只顯示 3 筆的高度，超過就出現捲動軸（依實際列高計算，視窗大小改變時重算） */
-function fitActBody() {
-  const box = document.getElementById("actbody"); if (!box) return;
-  box.style.maxHeight = "";
-  if (window.matchMedia("(min-width:1480px)").matches) return;   // 三欄時整欄用滿畫面高度，不限 3 筆
-  const rows = box.querySelectorAll(".list > .row");
-  if (rows.length <= 3) return;
-  const b0 = box.getBoundingClientRect().top - box.scrollTop;
-  box.style.maxHeight = Math.ceil(rows[2].getBoundingClientRect().bottom - b0 + 2) + "px";
+function actListHtml(gid) {
+  const acts = activitiesOf(gid);
+  return acts.length ? `<div class="list">${acts.map(actRow).join("")}</div>`
+    : `<div class="empty">還沒有訂閱動態。成員的加入、續訂、封存等操作會自動記錄在這裡。</div>`;
 }
-window.addEventListener("resize", () => fitActBody());
+/* ---- 繁簡轉換：只改畫面與複製出去的文字，不改資料庫。只換字、不換詞 ---- */
+const zhConv = {};
+const loadJs = src => new Promise((res, rej) => { const el = document.createElement("script"); el.src = src; el.onload = res; el.onerror = () => { el.remove(); rej(new Error(src)); }; document.head.appendChild(el); });
+let zhLoading = null;
+function loadZh() {   // 兩個檔案都會佔用 window.OpenCC，所以要一個載完、拿到轉換器再載下一個
+  return zhLoading ||= (async () => {
+    await loadJs("../class/admin/opencc-t2cn.js");
+    zhConv.s = window.OpenCC.Converter({ from: "t", to: "cn" });
+    await loadJs("opencc-cn2t.js");
+    const t = window.OpenCC.Converter({ from: "cn", to: "tw" });
+    zhConv.t = x => t(x).replace(/臺/g, "台").replace(/瞭解/g, "了解");
+  })().catch(err => { zhLoading = null; throw err; });
+}
+const zh = x => x && state.zh ? zhConv[state.zh](x) : x;
+const zhBtn = () => `<span class="zh" role="group" aria-label="繁簡轉換">${[["t", "繁"], ["s", "簡"]].map(([k, l]) => `<button type="button" data-act="zh" data-z="${k}" aria-pressed="${state.zh === k}">${l}</button>`).join("")}</span>`;
 /* 教學活動清單：最新一筆預設展開，其餘收合；有搜尋關鍵字時，符合的活動全部展開 */
 const evIsOpen = (e, latestId) => state.evq.trim() ? true : state.evOpened.has(e.id) || (e.id === latestId && !state.evClosed.has(e.id));
 function renderEvents(gid) {
   const all = eventsOf(gid), kw = state.evq.trim().toLowerCase();
-  const evs = kw ? all.filter(e => [e.title, e.desc, e.date].join("\n").toLowerCase().includes(kw)) : all;
+  const evs = kw ? all.filter(e => { const raw = [e.title, e.desc, e.date].join("\n"); return [raw, zh(raw)].some(t => t.toLowerCase().includes(kw)); }) : all;
   const latestId = all[0] && all[0].id;
   $("#evbody").innerHTML = !all.length ? `<div class="empty">這個群組還沒有教學活動記錄。<br><button class="btn primary" data-act="new-event">新增第一筆活動</button></div>`
     : evs.length ? evs.map(e => eventCard(e, evIsOpen(e, latestId))).join("")
@@ -808,11 +814,11 @@ function loadCardPhotos() {
 /* 清單裡的內容；有照片時分天排，照片放在那一天的文字下面 */
 function cardText(e) {
   const slots = photoSlots(e);
-  if (!slots.length) return e.desc ? `<p style="margin:8px 0 0">${esc(e.desc).replace(/\n/g, "<br>")}</p>` : "";
+  if (!slots.length) return e.desc ? `<p style="margin:8px 0 0">${esc(zh(e.desc)).replace(/\n/g, "<br>")}</p>` : "";
   const p = parseDays(e.desc), byDay = p.found || slots.some(i => i !== OTHER_SLOT);
   return [...p.days, p.other].map((text, i) => {
     if (!text && !slots.includes(i)) return "";
-    return `<section class="day">${byDay ? `<span class="dname">${i === OTHER_SLOT ? OTHER_NAME : DAYS[i].name}</span>` : ""}${text ? `<p>${esc(text)}</p>` : ""}${slots.includes(i) ? `<div class="evphoto" data-pid="${photoId(e.id, i)}" data-ver="${e.photoAt || 0}"><span class="hint">照片讀取中…</span></div>` : ""}</section>`;
+    return `<section class="day">${byDay ? `<span class="dname">${zh(i === OTHER_SLOT ? OTHER_NAME : DAYS[i].name)}</span>` : ""}${text ? `<p>${esc(zh(text))}</p>` : ""}${slots.includes(i) ? `<div class="evphoto" data-pid="${photoId(e.id, i)}" data-ver="${e.photoAt || 0}"><span class="hint">照片讀取中…</span></div>` : ""}</section>`;
   }).join("");
 }
 
@@ -825,7 +831,7 @@ function actRow(a) {
 }
 
 function eventCard(e, open) {
-  return `<div class="req" data-ev="${e.id}"><div class="evhead" data-act="toggle-event" data-id="${e.id}"><div><b>${esc(e.title)}</b><span class="sub">${esc(e.date)}　${esc(EVENT_TYPES[e.type] || e.type)}${photoSlots(e).length ? `　🖼 照片 ${photoSlots(e).length} 張` : ""}</span></div>
+  return `<div class="req" data-ev="${e.id}"><div class="evhead" data-act="toggle-event" data-id="${e.id}"><div><b>${esc(zh(e.title))}</b><span class="sub">${esc(e.date)}　${esc(EVENT_TYPES[e.type] || e.type)}${photoSlots(e).length ? `　🖼 照片 ${photoSlots(e).length} 張` : ""}</span></div>
       <div class="evbtns"><button class="btn sm" data-act="full-event" data-id="${e.id}">完全展開</button>
       <button class="btn sm" data-act="toggle-event" data-id="${e.id}" aria-expanded="${open}">${open ? "收合" : "展開"}</button></div></div>
     <div class="evbody" ${open ? "" : "hidden"}>
@@ -899,10 +905,10 @@ function openEventView(id) {
   const e = eventById(id); if (!e) return;
   const p = parseDays(e.desc);
   const slots = photoSlots(e);
-  const sec = (name, text, i) => `<section class="day"><span class="dname">${name}</span>${text ? `<p>${esc(text)}</p>` : slots.includes(i) ? "" : `<p class="blank">（空白）</p>`}${slots.includes(i) ? `<div class="evphoto" data-slot="${i}"><span class="hint">照片讀取中…</span></div>` : ""}</section>`;
-  openDlg(e.title, `<div class="bigscroll"><span class="sub">${esc(e.date)}　${esc(EVENT_TYPES[e.type] || e.type)}</span>
+  const sec = (name, text, i) => `<section class="day"><span class="dname">${zh(name)}</span>${text ? `<p>${esc(zh(text))}</p>` : slots.includes(i) ? "" : `<p class="blank">（空白）</p>`}${slots.includes(i) ? `<div class="evphoto" data-slot="${i}"><span class="hint">照片讀取中…</span></div>` : ""}</section>`;
+  openDlg(zh(e.title), `<div class="bigscroll" data-view="${e.id}"><span class="sub">${esc(e.date)}　${esc(EVENT_TYPES[e.type] || e.type)}</span>
       ${DAYS.map((d, i) => sec(d.name, p.days[i], i)).join("")}${sec(OTHER_NAME, p.other, OTHER_SLOT)}</div>
-    <div class="bigfoot">
+    <div class="bigfoot">${zhBtn()}
       <button class="btn primary" data-act="copy-event" data-id="${e.id}">複製</button>
       <button class="btn" data-act="edit-event" data-id="${e.id}">編輯</button>
       <button class="btn danger" data-act="del-event" data-id="${e.id}">刪除</button>
@@ -1667,9 +1673,19 @@ const actions = {
   },
   "go-group": id => { state.view = "group"; state.groupId = id; state.q = ""; state.evq = ""; state.evOpened.clear(); state.evClosed.clear(); state.filter = "all"; render(); window.scrollTo(0, 0); },
   "go-events": id => { state.view = "group"; state.groupId = id; state.q = ""; state.evq = ""; state.evOpened.clear(); state.evClosed.clear(); state.filter = "all"; render(); window.scrollTo(0, 0); },
+  "activities": () => openDlg("訂閱動態", `<div id="actlist">${actListHtml(state.groupId)}</div>`),
+  "zh": async (id, el) => {
+    const k = el.dataset.z;
+    try { await loadZh(); } catch (err) { console.error(err); toast("轉換工具載入失敗，請再試一次"); return; }
+    state.zh = state.zh === k ? null : k;
+    document.querySelectorAll('.zh button').forEach(b => b.setAttribute("aria-pressed", state.zh === b.dataset.z));
+    if (state.view === "group") renderEvents(state.groupId);
+    const v = $("#dlg").open && $("#dlg [data-view]");
+    if (v) { const top = v.scrollTop; openEventView(v.dataset.view); $("#dlg [data-view]").scrollTop = top; }
+  },
   "copy-event": id => {
     const e = eventById(id); if (!e) return;
-    copyText([e.title, e.desc].filter(Boolean).join("\n\n"));
+    copyText(zh([e.title, e.desc].filter(Boolean).join("\n\n")));
   },
   "filter": (id, el) => { state.filter = el.dataset.f; renderTabs(); viewGroup(groupById(state.groupId)); },
   "toggle": (id) => {
