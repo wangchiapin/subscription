@@ -230,6 +230,8 @@ dialog.big .dlg-body{flex:1;min-height:0;display:flex;flex-direction:column;padd
 .wt .wt-top{border-top:0}
 .wt .wt-lab{border-left:0;position:sticky;left:0;z-index:2;background:var(--bg,#F3F5F2);padding:9px 8px;font-size:13px;font-weight:700;width:74px}
 .wt .wt-lab small{display:block;font-weight:400;color:var(--soft);font-size:11px}
+.wt .wt-lab.today{background:var(--jade-l);color:var(--jade-d)}
+.wt .wt-lab.today small{color:inherit}
 .wt .wt-hd{position:sticky;top:0;z-index:1;background:var(--surface);display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:7px 8px}
 .wt .wt-hd b{flex:1;font-size:14px;white-space:nowrap}
 .wt .wt-hd.now{background:var(--jade-l);color:var(--jade-d)}
@@ -509,7 +511,7 @@ async function makeFirestore() {
 /* =====================================================================
    4. 狀態與計算
    ===================================================================== */
-const state = { groups: [], members: [], requests: [], activities: [], events: [], reqFilter: "pending", settings: { rates: { ...DEFAULT_RATES } }, view: "overview", groupId: null, q: "", filter: "all", mode: "local", user: null, loginMsg: "", open: new Set(), evq: "", evOpened: new Set(), evClosed: new Set(), zh: null, evAll: false };
+const state = { groups: [], members: [], requests: [], activities: [], events: [], reqFilter: "pending", settings: { rates: { ...DEFAULT_RATES } }, view: "overview", groupId: null, q: "", filter: "all", mode: "local", user: null, loginMsg: "", open: new Set(), evq: "", evOpened: new Set(), evClosed: new Set(), zh: null, evAll: false, evJump: true };
 let store = local;
 
 const mergeSettings = s => ({ rates: { ...DEFAULT_RATES, ...((s && s.rates) || {}) } });
@@ -861,6 +863,18 @@ const zhBtn = () => `<span class="zh" role="group" aria-label="繁簡轉換">${[
 const mondayOf = d => { const x = new Date(d + "T12:00"); x.setDate(x.getDate() - (x.getDay() + 6) % 7); return todayStrOf(x); };
 const FIELDS = ["title", 0, 1, 2, 3, 4, 5, 6, 7];   // 7 = OTHER_SLOT（備註）
 const fieldLabel = f => f === "title" ? "主題" : f === OTHER_SLOT ? "備註" : `${zh("星期" + DAYS[f].zh)}<small>${DAYS[f].es}</small>`;
+const todayIdx = () => (new Date().getDay() + 6) % 7;   // 0 = 星期一
+/* 剛進頁面時把表格捲到今天那一列；照片載完列高會變，所以載完再對一次（使用者已經自己捲走就不動） */
+function jumpToToday(wrap, photos) {
+  let at = -1;
+  const go = () => {
+    const row = wrap.querySelector(".wt-lab.today"), top = wrap.querySelector(".wt-hd");
+    wrap.scrollTop += row.getBoundingClientRect().top - top.getBoundingClientRect().bottom;
+    at = wrap.scrollTop;
+  };
+  go();
+  photos.then(() => { if (wrap.isConnected && Math.abs(wrap.scrollTop - at) < 2 && !wrap.contains(document.activeElement)) go(); });
+}
 const drafts = new Map();   // 活動 id → { 欄位: 還沒存進去的文字 }
 function fieldsOf(e) {
   const p = parseDays(e.desc), v = { title: e.title || "", [OTHER_SLOT]: p.other };
@@ -885,7 +899,7 @@ function tableHtml(cols, mode) {
     return `<div class="wt-hd wt-top ${wk === now ? "now" : ""}" data-ev="${id}" data-week="${wk}"><b>${shortDate(c.e.date)}${wk === now ? "（本週）" : ""}</b>${btns}</div>`;
   }).join("");
   FIELDS.forEach((f, r) => {
-    h += `<div class="wt-lab">${fieldLabel(f)}</div>` + cols.map((c, i) => c.e ? cellHtml(c.e, f, vals[i], mode === "view")
+    h += `<div class="wt-lab${f === todayIdx() ? " today" : ""}">${fieldLabel(f)}</div>` + cols.map((c, i) => c.e ? cellHtml(c.e, f, vals[i], mode === "view")
       : r === 0 ? `<div class="wt-none" style="grid-row:span ${FIELDS.length}">這一週還沒有活動<button class="btn primary sm" data-act="new-event" data-date="${c.week === now ? todayStr() : c.week}">新增活動</button></div>` : "").join("");
   });
   return `<div class="wt ${mode === "all" ? "all" : ""}" style="--n:${cols.length}">${h}</div>`;
@@ -912,18 +926,19 @@ function renderEvents(gid) {
     wrap.firstElementChild.style.setProperty("--colw", Math.max(260, room / k) + "px");
   }
   wrap.querySelectorAll("textarea").forEach(growBox);
-  loadCardPhotos();
-  if (keep && keep.k === k) { wrap.scrollLeft = keep.x; wrap.scrollTop = keep.y; }
-  else if (state.evAll && !kw) {   // 剛點進全部活動：本週那一欄貼齊最右邊，未來的要往右拉
+  const photos = loadCardPhotos();
+  if (state.evJump && !kw && wrap.querySelector(".wt-lab.today") && wrap.querySelector(".wt-hd[data-ev]")) { state.evJump = false; jumpToToday(wrap, photos); if (!state.evAll) return; }
+  else if (keep && keep.k === k) { wrap.scrollLeft = keep.x; wrap.scrollTop = keep.y; }
+  if (state.evAll && !kw && !(keep && keep.k === k)) {   // 剛點進全部活動：本週那一欄貼齊最右邊，未來的要往右拉
     const cur = [...wrap.querySelectorAll(`.wt-hd[data-week="${mondayOf(todayStr())}"]`)].pop();
     if (cur) wrap.scrollLeft = cur.getBoundingClientRect().right - wrap.getBoundingClientRect().left - wrap.clientWidth;
   }
 }
 function loadCardPhotos() {
-  document.querySelectorAll(".wt .evphoto[data-pid]").forEach(box => {
+  return Promise.all([...document.querySelectorAll(".wt .evphoto[data-pid]")].map(box => {
     const id = box.dataset.pid; box.removeAttribute("data-pid");
-    showPhoto(box, id, box.dataset.ver);
-  });
+    return showPhoto(box, id, box.dataset.ver);
+  }));
 }
 
 /* ---- 格子自動儲存 ---- */
@@ -1856,8 +1871,8 @@ const actions = {
     if (!(await confirmBox("刪除這筆申請記錄？", "只會刪除申請本身，不影響已加入的成員。", "刪除"))) return;
     try { await store.remove("requests", id); toast("已刪除"); } catch (e) { console.error(e); toast("刪除失敗"); }
   },
-  "go-group": id => { flushDrafts(); state.evAll = false; state.view = "group"; state.groupId = id; state.q = ""; state.evq = ""; state.evOpened.clear(); state.evClosed.clear(); state.filter = "all"; render(); window.scrollTo(0, 0); },
-  "go-events": id => { flushDrafts(); state.evAll = false; state.view = "group"; state.groupId = id; state.q = ""; state.evq = ""; state.evOpened.clear(); state.evClosed.clear(); state.filter = "all"; render(); window.scrollTo(0, 0); },
+  "go-group": id => { flushDrafts(); state.evAll = false; state.evJump = true; state.view = "group"; state.groupId = id; state.q = ""; state.evq = ""; state.evOpened.clear(); state.evClosed.clear(); state.filter = "all"; render(); window.scrollTo(0, 0); },
+  "go-events": id => { flushDrafts(); state.evAll = false; state.evJump = true; state.view = "group"; state.groupId = id; state.q = ""; state.evq = ""; state.evOpened.clear(); state.evClosed.clear(); state.filter = "all"; render(); window.scrollTo(0, 0); },
   "activities": () => openDlg("訂閱動態", `<div id="actlist">${actListHtml(state.groupId)}</div>`),
   "zh": async (id, el) => {
     const k = el.dataset.z;
@@ -1885,7 +1900,7 @@ const actions = {
   "weekly-prompt": () => openWeeklyPrompt(state.groupId),
   "del-group": delGroup,
   "new-event": (id, el) => openEventForm(state.groupId, null, el.dataset.date),
-  "all-events": async () => { await flushDrafts(); state.evAll = true; state.evq = ""; render(); window.scrollTo(0, 0); },
+  "all-events": async () => { await flushDrafts(); state.evAll = true; state.evJump = true; state.evq = ""; render(); window.scrollTo(0, 0); },
   "copy-cell": (id, el) => copyText(el.closest(".wt-cell").querySelector("textarea").value),
   "del-cell-photo": async (id, el) => {
     const c = el.closest(".wt-cell");

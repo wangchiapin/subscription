@@ -109,6 +109,22 @@ const seed = { groups: [{ id: "g1", name: "Basico", prices: {}, createdAt: 1 }],
   const out = await pg.inputValue("#wform [name=out]");
   ok(out.includes("主題cur") && !out.includes("主題fut1"), "提示詞帶入本週，不是先建的未來週");
   await pg.click('#dlg [data-act="close"]');
+  // 跳到今天星期幾
+  await pg.setViewportSize({ width: 1920, height: 560 });
+  await pg.evaluate(() => { const d = JSON.parse(localStorage.getItem("subgroup-manager-v1")); d.events.find(e => e.id === "cur").desc = ["lunes","martes","miércoles","jueves","viernes","sábado","domingo"].map((x, i) => `星期${"一二三四五六日"[i]}${x}\n` + Array(12).fill("linea").join("\n")).join("\n\n"); localStorage.setItem("subgroup-manager-v1", JSON.stringify(d)); });
+  await pg.reload();
+  const gap = () => pg.locator("#evbody .wt-wrap").evaluate(w => Math.round(w.querySelector(".wt-lab.today").getBoundingClientRect().top - w.querySelector(".wt-hd").getBoundingClientRect().bottom));
+  await pg.click('.tab:has-text("Basico")');
+  ok((await pg.locator("#evbody .wt-lab.today").innerText()).startsWith("星期四"), "今天（星期四）那一列有標示");
+  ok(Math.abs(await gap()) <= 2, "進群組就捲到星期四");
+  await pg.locator("#evbody .wt-wrap").evaluate(w => w.scrollTop = 0);
+  await pg.fill(ta("cur", 0), "改一下"); await pg.waitForTimeout(1300);
+  ok(await pg.locator("#evbody .wt-wrap").evaluate(w => w.scrollTop) < 100, "自己捲走、打字存檔後不會被拉回去");
+  await pg.evaluate(() => document.activeElement.blur());
+  await pg.click('[data-act="all-events"]');
+  ok(Math.abs(await gap()) <= 2 && Math.abs(await edge()) <= 3, "全部活動：左右停在本週、上下停在今天");
+  await pg.click('.tab:has-text("Basico")');
+  await pg.setViewportSize({ width: 1920, height: 1100 });
   // 這一週還沒有活動
   await pg.click('#evbody [data-act="full-event"][data-id="cur"]'); await pg.click('#dlg [data-act="del-event"]'); await pg.click("#confirm-ok"); await pg.waitForTimeout(600);
   ok((await pg.locator("#evbody .wt-none").innerText()).includes("這一週還沒有活動"), "沒活動的週顯示空欄＋新增鈕");
