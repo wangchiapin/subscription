@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>訂閱群組簿</title>
+<title>群組訂閱簿</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
@@ -145,6 +145,10 @@ hr{border:0;border-top:1px solid var(--line);margin:4px 0}
 .row.soon{--tone:var(--amber)} .row.ok{--tone:var(--jade)} .row.archived{--tone:#B9C0BA;background:#FAFBFA}
 .c-nm b,.c-ex b{font-size:16px}
 .sub{display:block;font-size:13px;color:var(--soft)}
+.mchips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.mchip{display:inline-flex;align-items:center;gap:6px;background:var(--gray-l);border-radius:999px;padding:2px 10px;font-size:13px;font-weight:500}
+.mdot{width:8px;height:8px;border-radius:50%;background:var(--jade)}
+.mdot.attn{background:var(--red)} .mdot.soon{background:var(--amber)}
 .sub.today,.sub.tomorrow,.sub.expired{color:var(--red);font-weight:700}
 .sub.soon{color:var(--amber);font-weight:700}
 .sub.ok{color:var(--jade)}
@@ -284,7 +288,7 @@ dialog.big .dlg-body{flex:1;min-height:0;display:flex;flex-direction:column;padd
 <div id="login" hidden>
   <div class="login-card">
     <div class="logo" aria-hidden="true">訂</div>
-    <h1>訂閱群組簿</h1>
+    <h1>群組訂閱簿</h1>
     <p>請使用授權的 Google 帳號登入。</p>
     <button class="btn primary big" data-act="login">使用 Google 登入</button>
     <p id="login-msg" class="err" role="alert"></p>
@@ -293,7 +297,7 @@ dialog.big .dlg-body{flex:1;min-height:0;display:flex;flex-direction:column;padd
 
 <div id="app" hidden>
   <header class="top">
-    <div class="brand"><span class="mark" aria-hidden="true">訂</span>訂閱群組簿</div>
+    <div class="brand"><span class="mark" aria-hidden="true">訂</span>群組訂閱簿</div>
     <div class="top-r">
       <span id="conn"></span>
       <span class="top-links">
@@ -511,7 +515,7 @@ async function makeFirestore() {
 /* =====================================================================
    4. 狀態與計算
    ===================================================================== */
-const state = { groups: [], members: [], requests: [], activities: [], events: [], reqFilter: "pending", settings: { rates: { ...DEFAULT_RATES } }, view: "overview", groupId: null, q: "", filter: "all", mode: "local", user: null, loginMsg: "", open: new Set(), evq: "", evOpened: new Set(), evClosed: new Set(), zh: null, evAll: false, evJump: true };
+const state = { groups: [], members: [], requests: [], activities: [], events: [], reqFilter: "pending", settings: { rates: { ...DEFAULT_RATES } }, view: "overview", groupId: null, q: "", filter: "all", mode: "local", user: null, loginMsg: "", open: new Set(), ovq: "", ovg: "all", ovArch: false, evq: "", evOpened: new Set(), evClosed: new Set(), zh: null, evAll: false, evJump: true };
 let store = local;
 
 const mergeSettings = s => ({ rates: { ...DEFAULT_RATES, ...((s && s.rates) || {}) } });
@@ -698,7 +702,7 @@ function renderTabs() {
   const list = state.groups.slice().sort((a, b) => a.name.localeCompare(b.name, "zh-Hant"));
   $("#tabs").innerHTML =
     `<button class="tab ${state.view === "overview" ? "on" : ""}" data-act="go-overview">總覽</button>` +
-    `<button class="tab ${state.view === "requests" ? "on" : ""}" data-act="go-requests"><span>待確認</span>${pendingReqs().length ? `<span class="flag">${pendingReqs().length}</span>` : ""}</button>` +
+    `<button class="tab ${state.view === "requests" ? "on" : ""}" data-act="go-requests"><span>訂閱審核</span>${pendingReqs().length ? `<span class="flag">${pendingReqs().length}</span>` : ""}</button>` +
     list.map(g => {
       const c = countBy(membersOf(g.id));
       return `<button class="tab ${state.view === "group" && state.groupId === g.id ? "on" : ""}" data-act="go-group" data-id="${g.id}">
@@ -776,11 +780,30 @@ function viewOverview() {
       state.groups.slice().sort((a, b) => a.name.localeCompare(b.name, "zh-Hant")).map(g => {
         const gc = countBy(membersOf(g.id));
         return `<div class="row ${gc.attn ? "today" : "ok"}" style="grid-template-columns:minmax(0,1fr) auto">
-          <div><b>${esc(g.name)}</b><span class="sub">${gc.all} 位成員，${gc.attn} 位需處理，${gc.arch} 位封存，累計收款 ${money(groupTotal(g.id), "TWD")}</span></div>
+          <div><b>${esc(g.name)}</b><span class="sub">${gc.all} 位成員，${gc.attn} 位需處理，${gc.arch} 位封存，累計收款 ${money(groupTotal(g.id), "TWD")}</span>${(() => { const ms = membersOf(g.id).filter(m => !m.archived).sort((a, b) => a.expiresAt.localeCompare(b.expiresAt)); return ms.length ? `<div class="mchips">${ms.map(m => `<span class="mchip" title="到期 ${esc(m.expiresAt)}"><i class="mdot ${bucket(m)}"></i>${esc(m.name)}</span>`).join("")}</div>` : ""; })()}</div>
           <div class="c-ac"><button class="btn sm" data-act="go-group" data-id="${g.id}">開啟</button><button class="btn sm" data-act="go-events" data-id="${g.id}">教學活動</button></div></div>`;
       }).join("") + `</div>`;
+    const gchip = (id, label, n) => `<button class="chip ${state.ovg === id ? "on" : ""}" data-act="ov-group" data-f="${id}">${esc(label)}<b>${n}</b></button>`;
+    const liveN = gid => state.members.filter(m => !m.archived && (gid === "all" || m.groupId === gid)).length;
+    html += `<h2 class="section-title">全部成員</h2><p class="section-sub">所有群組的成員放在一起，最快到期的排最上面。</p>
+      <div class="tools"><div class="chips">${gchip("all", "全部群組", liveN("all"))}${state.groups.slice().sort((a, b) => a.name.localeCompare(b.name, "zh-Hant")).map(g => gchip(g.id, g.name, liveN(g.id))).join("")}
+        <button class="chip ${state.ovArch ? "on" : ""}" data-act="ov-arch">含已封存<b>${state.members.filter(m => m.archived).length}</b></button></div>
+        <input id="oq" type="search" placeholder="搜尋姓名、國籍、信箱、WhatsApp" value="${esc(state.ovq)}" aria-label="搜尋全部成員"></div>
+      <div id="ovlist"></div>`;
   }
   $("#main").innerHTML = html;
+  if ($("#ovlist")) renderOvList();
+}
+
+function renderOvList() {
+  const q = state.ovq.trim().toLowerCase(), qd = q.replace(/\D/g, "");
+  const ms = state.members.filter(m => {
+    if (m.archived && !state.ovArch) return false;
+    if (state.ovg !== "all" && m.groupId !== state.ovg) return false;
+    return !q || [m.name, m.nationality, m.email, m.whatsapp].some(v => String(v || "").toLowerCase().includes(q))
+      || (qd.length >= 3 && String(m.whatsapp || "").replace(/\D/g, "").includes(qd));
+  }).sort((a, b) => (a.archived ? 1 : 0) - (b.archived ? 1 : 0) || a.expiresAt.localeCompare(b.expiresAt));
+  $("#ovlist").innerHTML = ms.length ? `<div class="list">${rowHead}${ms.map(m => rowHTML(m, true)).join("")}</div>` : `<div class="empty">${state.members.length ? "沒有符合條件的成員。" : "還沒有任何成員。到群組裡按「新增成員」，或到「訂閱審核」確認申請。"}</div>`;
 }
 
 function viewAllEvents(g) {
@@ -1341,8 +1364,8 @@ function viewRequests() {
   const list = state.reqFilter === "done" ? done : pend;
   const chip = (f, label, n) => `<button class="chip ${state.reqFilter === f ? "on" : ""} ${f === "pending" && n ? "warn" : ""}" data-act="req-filter" data-f="${f}">${label}<b>${n}</b></button>`;
   $("#main").innerHTML = `<div class="head"><div><h1>訂閱申請</h1><p class="note">學員在公開訂閱頁送出的申請。請先到 PayPal 或銀行核對入帳，再加入成員。</p></div></div>
-    <div class="tools"><div class="chips">${chip("pending", "待確認", pend.length)}${chip("done", "已處理", done.length)}</div></div>
-    ${list.length ? list.map(reqHTML).join("") : `<div class="empty">${state.reqFilter === "done" ? "還沒有已處理的申請。" : "目前沒有待確認的申請。"}</div>`}`;
+    <div class="tools"><div class="chips">${chip("pending", "待審核", pend.length)}${chip("done", "已處理", done.length)}</div></div>
+    ${list.length ? list.map(reqHTML).join("") : `<div class="empty">${state.reqFilter === "done" ? "還沒有已處理的申請。" : "目前沒有待審核的申請。"}</div>`}`;
 }
 
 function renderList() {
@@ -1891,10 +1914,13 @@ const actions = {
   "filter": (id, el) => { state.filter = el.dataset.f; renderTabs(); viewGroup(groupById(state.groupId)); },
   "toggle": (id) => {
     const open = !state.open.has(id); open ? state.open.add(id) : state.open.delete(id);
-    const row = document.querySelector(`[data-row="${id}"]`); if (!row) return;
-    $(".panel", row).hidden = !open;
-    const b = $('[data-act="toggle"]', row); b.textContent = open ? "收起" : "詳情"; b.setAttribute("aria-expanded", open);
+    for (const row of document.querySelectorAll(`[data-row="${id}"]`)) {   // 總覽裡同一個人可能出現兩次，一起展開
+      $(".panel", row).hidden = !open;
+      const b = $('[data-act="toggle"]', row); b.textContent = open ? "收起" : "詳情"; b.setAttribute("aria-expanded", open);
+    }
   },
+  "ov-group": (id, el) => { state.ovg = el.dataset.f; viewOverview(); },
+  "ov-arch": () => { state.ovArch = !state.ovArch; viewOverview(); },
   "new-group": () => openGroupForm(),
   "edit-group": () => openGroupForm(state.groupId),
   "weekly-prompt": () => openWeeklyPrompt(state.groupId),
@@ -1938,7 +1964,7 @@ document.addEventListener("click", e => {
   if (el.dataset.act === "del-pay") return delPay(el.dataset.mid, el.dataset.pid);
   actions[el.dataset.act]?.(el.dataset.id, el);
 });
-document.addEventListener("input", e => { if (e.target.id === "q") { state.q = e.target.value; renderList(); } if (e.target.id === "evq") { state.evq = e.target.value; renderEvents(state.groupId); } });
+document.addEventListener("input", e => { if (e.target.id === "q") { state.q = e.target.value; renderList(); } if (e.target.id === "oq") { state.ovq = e.target.value; renderOvList(); } if (e.target.id === "evq") { state.evq = e.target.value; renderEvents(state.groupId); } });
 document.addEventListener("change", async e => {
   if (e.target.id !== "gstatus") return;
   await setGroupStatus(state.groupId, e.target.value);

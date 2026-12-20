@@ -1,4 +1,4 @@
-# 訂閱群組簿 Suscripción
+# 群組訂閱簿 Suscripción
 
 付費訂閱群組的報名與管理：學員自己報名、付款、上傳付款證明；老師在後台審核、記錄到期日、處理續訂。
 
@@ -13,7 +13,7 @@
 |---|---|---|---|
 | 群組介紹頁（Gimnasio de Chino，西／中雙語） | https://wangchiapin.github.io/subscription/groups/ | 學員 | `groups/index.html` |
 | 報名頁（Suscripción） | https://wangchiapin.github.io/subscription/ | 學員 | `index.html` |
-| 後台（訂閱群組簿） | https://wangchiapin.github.io/subscription/form/ | 只有老師 | `form/index.html` |
+| 後台（群組訂閱簿） | https://wangchiapin.github.io/subscription/form/ | 只有老師 | `form/index.html` |
 
 三個頁面都是單一 HTML，GitHub Pages 直接讀，不用編譯。
 
