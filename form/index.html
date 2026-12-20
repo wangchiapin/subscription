@@ -145,6 +145,12 @@ hr{border:0;border-top:1px solid var(--line);margin:4px 0}
 .row.soon{--tone:var(--amber)} .row.ok{--tone:var(--jade)} .row.archived{--tone:#B9C0BA;background:#FAFBFA}
 .c-nm b,.c-ex b{font-size:16px}
 .sub{display:block;font-size:13px;color:var(--soft)}
+.ovsum{margin:6px 0 18px;color:var(--soft)} .ovsum b{color:var(--ink);font-size:17px} .ovsum .sep{margin:0 10px;opacity:.4}
+.alert-sum{margin:0 0 12px;font-size:16px}
+.alert-list{display:flex;flex-direction:column;gap:8px;margin-bottom:16px}
+.alert-row{display:grid;grid-template-columns:auto auto 1fr;gap:4px 10px;align-items:center;padding:10px 12px;border:1px solid var(--line);border-radius:10px}
+.alert-row .sub{grid-column:1 / -1} .alert-row .grp{justify-self:start;margin-left:0}
+#alert .foot{display:flex;justify-content:flex-end;gap:8px}
 .mchips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .mchip{display:inline-flex;align-items:center;gap:6px;background:var(--gray-l);border-radius:999px;padding:2px 10px;font-size:13px;font-weight:500}
 .mdot{width:8px;height:8px;border-radius:50%;background:var(--jade)}
@@ -316,6 +322,11 @@ dialog.big .dlg-body{flex:1;min-height:0;display:flex;flex-direction:column;padd
 <dialog id="dlg">
   <div class="dlg-head"><h2 id="dlg-title"></h2><button class="x" data-act="close" aria-label="關閉">✕</button></div>
   <div id="dlg-body" class="dlg-body"></div>
+</dialog>
+
+<dialog id="alert">
+  <div class="dlg-head"><h2>到期提醒</h2><button class="x" data-act="alert-close" aria-label="關閉">✕</button></div>
+  <div id="alert-body" class="dlg-body"></div>
 </dialog>
 
 <dialog id="confirm">
@@ -754,28 +765,37 @@ function rowHTML(m, showGroup) {
   </div>`;
 }
 
+const dueMembers = () => state.members.filter(m => !m.archived && statusOf(m).d <= 7).sort((a, b) => statusOf(a).d - statusOf(b).d);
+
+/* 登入後的到期提醒視窗：每次開啟網頁只跳一次，沒有狀況就不跳 */
+function maybeAlert() {
+  if (state.alerted || !state.groups.length || !state.members.length) return;
+  state.alerted = true;
+  const due = dueMembers(); if (!due.length) return;
+  const n = k => due.filter(m => statusOf(m).key === k).length, nExp = n("expired"), nNow = n("today") + n("tomorrow"), nSoon = n("soon");
+  const sum = [nExp ? `已過期 <b>${nExp}</b> 位` : "", nNow ? `今明到期 <b>${nNow}</b> 位` : "", nSoon ? `7 天內到期 <b>${nSoon}</b> 位` : ""].filter(Boolean).join("　");
+  $("#alert-body").innerHTML = `<p class="alert-sum">${sum}</p><div class="alert-list">${due.map(m => { const st = statusOf(m), g = groupById(m.groupId);
+    return `<div class="alert-row"><span class="badge ${st.cls}">${st.label}</span><b>${esc(m.name)}</b><span class="grp">${esc(g ? g.name : "")}</span><span class="sub ${st.key}">${esc(m.expiresAt)}　${st.text}</span></div>`; }).join("")}</div>
+    <div class="foot"><button class="btn" data-act="alert-close">知道了</button><button class="btn primary" data-act="alert-go">前往處理</button></div>`;
+  $("#alert").showModal();
+}
+
 function viewOverview() {
   const live = state.members.filter(m => !m.archived);
-  const c = countBy(state.members);
-  const due = live.filter(m => statusOf(m).d <= 7).sort((a, b) => statusOf(a).d - statusOf(b).d);
+  const due = dueMembers();
   const total = state.members.reduce((s, m) => s + memberTotal(m), 0);
+  const month = todayStr().slice(0, 7);
+  const monthTotal = state.members.reduce((s, m) => s + (m.payments || []).reduce((a, p) => a + (String(p.paidAt || "").startsWith(month) ? Number(p.twd) || 0 : 0), 0), 0);
   const np = pendingReqs().length;
-  let html = `<div class="head"><h1>總覽</h1><div class="btns"><button class="btn primary" data-act="new-group">新增群組</button></div></div>
-    ${np ? `<div class="notice"><span>有 <b>${np}</b> 筆訂閱申請等你確認。</span><button class="btn sm primary" data-act="go-requests">前往查看</button></div>` : ""}
-    <div class="tiles">
-      <div class="tile red"><b>${c.attn}</b><span>需處理（已過期、今明到期）</span></div>
-      <div class="tile amber"><b>${c.soon}</b><span>7 天內到期</span></div>
-      <div class="tile"><b>${c.ok}</b><span>有效</span></div>
-      <div class="tile gray money"><b>${money(total, "TWD")}</b><span>累計收款</span></div>
-    </div>`;
+  let html = `${np ? `<div class="notice"><span>有 <b>${np}</b> 筆訂閱申請等你審核。</span><button class="btn sm primary" data-act="go-requests">前往審核</button></div>` : ""}
+    <p class="ovsum">共 <b>${live.length}</b> 位成員<span class="sep">｜</span>本月收款 <b>${money(monthTotal, "TWD")}</b><span class="sep">｜</span>累計收款 ${money(total, "TWD")}</p>`;
 
   if (!state.groups.length) {
     html += `<div class="empty"><p>還沒有任何群組。先建立群組並設定費用，再新增成員，到期日會自動算好。</p>
       <button class="btn primary" data-act="new-group">建立第一個群組</button>
       ${state.mode === "local" ? `<br><button class="btn sm" data-act="seed">載入範例資料</button>` : ""}</div>`;
   } else {
-    html += `<h2 class="section-title">需要注意的成員</h2><p class="section-sub">已過期、7 天內到期的成員，最急的排在最上面。不續訂的可以封存。</p>`;
-    html += due.length ? `<div class="list">${rowHead}${due.map(m => rowHTML(m, true)).join("")}</div>` : `<div class="empty">目前沒有需要處理的成員。</div>`;
+    if (due.length) html += `<div id="attn-sec"><h2 class="section-title">需要注意的成員</h2><p class="section-sub">已過期、7 天內到期的成員，最急的排在最上面。不續訂的可以封存。</p><div class="list">${rowHead}${due.map(m => rowHTML(m, true)).join("")}</div></div>`;
     html += `<h2 class="section-title">群組</h2><div class="list">` +
       state.groups.slice().sort((a, b) => a.name.localeCompare(b.name, "zh-Hant")).map(g => {
         const gc = countBy(membersOf(g.id));
@@ -1878,6 +1898,8 @@ async function doLogin() {
 
 const actions = {
   "go-overview": () => { state.view = "overview"; render(); },
+  "alert-close": () => { const d = $("#alert"); if (d.open) d.close(); },
+  "alert-go": () => { const d = $("#alert"); if (d.open) d.close(); state.view = "overview"; render(); window.scrollTo(0, 0); $("#attn-sec")?.scrollIntoView({ block: "start" }); },
   "go-requests": () => { state.view = "requests"; render(); window.scrollTo(0, 0); },
   "req-filter": (id, el) => { state.reqFilter = el.dataset.f; viewRequests(); },
   "req-accept": id => { const r = reqById(id); if (!r) return; if (!groupById(r.groupId)) return toast("找不到這個群組，可能已被刪除"); openMemberForm(r.groupId, null, { request: r }); },
@@ -1991,6 +2013,7 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden && !$
     state.events = (data.events || []).slice();
     state.settings = mergeSettings(data.settings);
     render();
+    maybeAlert();
   };
   if (adapter.mode === "firebase") {
     showLogin(true);
